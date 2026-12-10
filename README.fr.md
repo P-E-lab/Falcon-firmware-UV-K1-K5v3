@@ -30,7 +30,7 @@ Firmware pour UV-K1 / K5(v3), dérivé de [Sonic](https://github.com/Robby69400/
 
 **Guide utilisateur (FR) : [docs/Falcon_v4.1.0_User_Guide_FR.pdf](docs/Falcon_v4.1.0_User_Guide_FR.pdf)**. Les guides de chaque version sont aussi joints aux [Releases](../../releases).
 
-**Compatibilité (4.0.0) :** la V4 change l'organisation de la mémoire externe. Sur une même radio, tous les Falcon installés en multiboot doivent passer en V4 ensemble ; un Falcon 3.x dans un autre slot perdrait ses modules. Les apps FCatch, FKeys et FMessage doivent être mises à jour avec la V4. Les canaux et réglages sont conservés ; utiliser les pilotes CHIRP 4.0.0.
+**Compatibilité (4.1.0) :** depuis Falcon 3.x, la règle de la 4.0.0 s'applique toujours : la V4 change l'organisation de la mémoire externe, donc tous les Falcon installés en multiboot sur une même radio passent en V4 ensemble. Depuis la 4.0.0, les canaux et réglages sont conservés. Le journal POCSAG contient désormais aussi les messages FMessage : passer tous les slots Falcon d'une radio en 4.1.0 ensemble ; les messages reçus sous 4.0.0 ne sont pas repris. Mettre à jour FMessage, FMessageOption, FKeys et FGuide en 4.1.0 et utiliser les pilotes CHIRP 4.1.0.
 
 ## Captures d'écran
 
@@ -104,7 +104,7 @@ Après saisie directe d'un numéro de canal sans liste, les flèches parcourent 
 
 Historique : l'action « HISTORY » (F1/F2 court ou long, M long) ouvre l'historique depuis le VFO, sans lancer de scan ; le titre passe dans la barre d'état et la liste gagne une ligne. Dans Spectre, Sentinel et depuis le VFO, une entrée écoutée (flèches) utilise sa propre modulation et sa largeur de bande ; appui long sur 1 : la fréquence de l'entrée passe dans le VFO principal (mode fréquence) et l'écran revient au VFO.
 
-Messages : `*` bascule entre la page HISTORY et la page MESSAGES (le scan et la réception sont arrêtés sur MESSAGES). Chaque message reçu par FMessage y est enregistré automatiquement (mémoire externe 0x012000, deux secteurs de 4 Ko, zone libre dans F4HWN) ; les 32 derniers sont listés « 01-AA: DEBUT », du plus récent au plus ancien, avec un numéro d'arrivée de 01 à 32 (il ne change pas après une suppression et repart à 01 après CLEAR ALL) et une ligne pointillée entre deux ouvertures de FMessage. `M` ouvre le message, `6` le supprime (DELETE ?), `6` long efface tout (CLEAR ALL ?). L'action « MESSAGES » (F1/F2, M long) ouvre l'historique directement sur cette page. Écran, lecture et suppression sont dans le module externe « messages ». Le journal RX/TX n'existe plus.
+Messages : `*` bascule entre la page HISTORY et la page MESSAGES (le scan et la réception sont arrêtés sur MESSAGES). Chaque message reçu par FMessage y est enregistré automatiquement (dans le journal POCSAG, mémoire externe 0x182000, gardé après extinction) ; les 32 derniers sont listés « 01-AA: DEBUT », du plus récent au plus ancien, avec un numéro d'arrivée de 01 à 32 (il ne change pas après une suppression ni après CLEAR ALL) et une ligne pointillée avant le premier message depuis la mise sous tension. `M` ouvre le message, `6` le supprime (DELETE ?), `6` long efface tout (CLEAR ALL ?). L'action « MESSAGES » (F1/F2, M long) ouvre l'historique directement sur cette page. Écran, lecture et suppression sont dans le module externe « messages ». Le journal RX/TX n'existe plus.
 
 POCSAG : un second `*` ouvre la page POCSAG, qui lit le journal écrit par le décodeur POCSAG (mémoire externe 0x182000, 8 secteurs, jusqu'à 230 caractères par page, gardé après extinction) ; mêmes touches que MESSAGES.
 
