@@ -1,6 +1,6 @@
 # Falcon v4.1.0
 
-**English** | [Français](README.fr.md) | [Español](README.es.md) | [Русский](README.ru.md)
+**English** | [Français](README.fr.md) | [Español](README.es.md) | [Русский](README.ru.md) | [Deutsch](README.de.md) | [Polski](README.pl.md) | [Italiano](README.it.md)
 
 Firmware for UV-K1 / K5(v3), derived from [Sonic](https://github.com/Robby69400/Sonic) and compatible with [F4HWN](https://github.com/armel/uv-k1-k5v3-firmware-custom) (64 app slots).
 
