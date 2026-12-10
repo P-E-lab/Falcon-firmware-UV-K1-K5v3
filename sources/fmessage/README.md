@@ -1,7 +1,10 @@
-# FMessage 3.0 et FMessage Option 3.0
+# FMessage 4.1.0 et FMessage Option 4.1.0
 
 Messages courts entre radios UV-K1 / UV-K5 V3, sous forme d'apps (Falcon, ou F4HWN avec API 3 et proxy de configuration).
-La version suit celle de Falcon : FMessage 3.0 va avec Falcon 3.0.0.
+La version suit celle de Falcon : FMessage 3.0 allait avec Falcon 3.0.0.
+FMessage 4.1.0 (alias 3.1, numéroté comme Falcon) écrit au démarrage le mot de synchro d'origine de la puce (REG_5A 0x85CF, REG_5B 0xAB45, relus sur deux radios) :
+une autre app (par exemple 0xAAAA) ou le pager POCSAG de Falcon 4.1.0 pouvait le laisser autrement et rendait FMessage sourd entre deux radios.
+FMessage Option 4.1.0 (même numéro, inchangé en dehors de la version). Remplacer toujours les DEUX apps ensemble, sur toutes les radios du groupe.
 
 ## Installation
 

@@ -1,7 +1,7 @@
 """Actual ARM: the POCSAG journal (app/pocsaglog.c) and the history's POCSAG
 page. Records in order, the chain back through the sectors, the wrap that
 erases the oldest sector, a power-on again (rescan, ages unknown), delete,
-clear, and the page drawn (list, open page, help). POCSAG_PNG=dir saves the
+clear (the pages only), and the page drawn (list, open page, help). POCSAG_PNG=dir saves the
 screens (x4)."""
 import os
 import struct
@@ -112,13 +112,14 @@ print('PASS power-on again: newest found back, a new page follows it, old pages 
 # delete and clear
 native('PLOG_Delete', n1)
 assert read(n1)[0] == PLOG_SKIP and ric_of(chain()[0]) == PLOG_SKIP
-native('PLOG_Clear')
-assert call('PLOG_Prev', 0) == 0
-assert append(page(1, 'X')) and len(chain()) == 1
-print('PASS delete (skipped), clear (empty, then a new journal)', flush=True)
+native('PLOG_Clear', ord('P'))  # 4.1.0: the pages deleted, FMessage's messages kept
+assert all(read(a)[0] in (PLOG_SKIP, PLOG_SESSION) for a in chain())
+x = append(page(1, 'X'))
+assert x and chain()[0] == x and ric_of(x) == 1
+print('PASS delete (skipped), clear (every page deleted, then a new page)', flush=True)
 
 # ---- the POCSAG page ----
-native('PLOG_Clear')
+native('PLOG_Clear', ord('P'))
 for ch, nm in [(31, b'SDIS32'), (465, b'POCSAG466')]:   # a name longer than 8: cut to 8
     flash[NAME_BASE + 16 * ch:NAME_BASE + 16 * ch + 10] = nm.ljust(10, b'\xff')
     attrs[ch] = (1 << 8) | 5

@@ -14,8 +14,10 @@
  *     limitations under the License.
  */
 
+#include "app/pager.h"
 #include "app/fkeys.h"
 #include "app/spectrum.h"
+#include "app/sscope.h"
 #include "apps/app_overlay.h"
 #include "apps/app_config_proxy.h"
 
@@ -37,9 +39,6 @@
 #include "driver/st7565.h"
 #include "driver/system.h"
 #include "driver/backlight.h"
-#ifdef ENABLE_FEAT_F4HWN_K5VIEWER
-#include "k5viewer.h"
-#endif
 #include "app/app.h"
 #ifdef ENABLE_FEAT_F4HWN_RXTX_LOG
 #include "app/rxtx_log.h"
@@ -229,11 +228,6 @@ static void app_backlight_update(void)
 
 static uint8_t app_get_key(void)
 {
-#ifdef ENABLE_FEAT_F4HWN_K5VIEWER
-    /* Overlay apps run synchronously outside APP_Update(). Keep serial key
-     * injection alive while an app owns the foreground loop. */
-    K5VIEWER_ParseInput();
-#endif
     if (!app_state.serial_used)
         UART_ServiceCommands();
     KEY_Code_t key = KEYBOARD_GetKey();
@@ -265,22 +259,10 @@ static uint8_t app_get_key(void)
     return APP_KEY_WAKE;
 }
 
-#ifdef ENABLE_FEAT_F4HWN_K5VIEWER
-static void app_blit_full(void)
-{
-    ST7565_BlitFullScreen();
-    /* The normal loop mirrors completed frames after drawing. Overlay apps
-     * bypass that loop, so publish the frame from this ABI wrapper. */
-    K5VIEWER_Update(false);
-}
-#endif
 
 /* API level 3: a K5Viewer frame without the LCD blit (lcd_feed's apps). */
 static void app_viewer_update(void)
 {
-#ifdef ENABLE_FEAT_F4HWN_K5VIEWER
-    K5VIEWER_Update(false);
-#endif
 }
 
 #ifdef APP_SERIAL
@@ -318,9 +300,6 @@ static bool app_serial_claim(uint8_t port)
         app_state.serial_used = true;
         app_serial_flush();
         app_state.serial_enum = cdc_acm_config_count;
-#ifdef ENABLE_FEAT_F4HWN_K5VIEWER
-        gUART_LockK5Viewer = K5VIEWER_LOCK_HELD;
-#endif
     }
     return true;
 }
@@ -394,10 +373,6 @@ static void app_serial_release(void)
     app_state.serial_used = false;
     app_state.serial_evt = 0;
     app_serial_flush();
-#ifdef ENABLE_FEAT_F4HWN_K5VIEWER
-    VCP_K5ViewerSync();
-    gUART_LockK5Viewer = 0;
-#endif
 }
 #endif
 
@@ -789,7 +764,9 @@ static void app_draw_frequency(uint32_t f_10hz, uint8_t x, uint8_t line)
  * DC reference of its own, so the MCU DAC (channel 1, output buffer off,
  * software trigger) holds it at mid-scale for the whole capture; the ADC reads
  * channel 4 with the sample time the battery channel 8 was given. One app
- * runs at a time, so the snapshot lives here instead of in each overlay. */
+ * runs at a time, so the snapshot lives here instead of in each overlay. The
+ * VFO pager (app/pager.c) uses it too, apps stopped: the rate a POCSAG carrier
+ * is sent at. */
 #define APP_AFC_ADC_CH_PA4 4u
 #define APP_AFC_SMP4_POS   12u
 #define APP_AFC_SMP8_POS   24u
@@ -814,7 +791,7 @@ static void app_afc_select_battery(void)
     ADC1->SMPR3 = app_afc.smpr3;
 }
 
-static void app_af_capture_open(void)
+__attribute__((noinline)) void app_af_capture_open(void)
 {
     if (app_afc.open)
         return;
@@ -841,7 +818,7 @@ static uint16_t app_af_capture_sample(void)
     return (uint16_t)(ADC1->DR & 0x0FFFu);
 }
 
-static void app_af_capture_close(void)
+__attribute__((noinline)) void app_af_capture_close(void)
 {
     if (!app_afc.open)
         return;
@@ -903,12 +880,14 @@ bool APP_AfCaptureYieldAdc(void)
 {
     if (!app_afc.open)
         return false;
+    PAGER_AfYield(true);
     app_afc_select_battery();
     return true;
 }
 void APP_AfCaptureResumeAdc(void)
 {
     app_afc_select_pa4();
+    PAGER_AfYield(false);
 }
 
 /* ---- v2 TX (beacon) ---- */
@@ -1391,11 +1370,7 @@ static const app_api_t app_api = {
     .draw_rect = app_draw_rect,
     .print_bold = UI_PrintStringSmallBold,
     .print_tiny = GUI_DisplaySmallest,
-#ifdef ENABLE_FEAT_F4HWN_K5VIEWER
-    .blit_full = app_blit_full,
-#else
     .blit_full = ST7565_BlitFullScreen,
-#endif
     .blit_line = ST7565_BlitLine,
     .blit_status = ST7565_BlitStatusLine,
     .get_key = app_get_key,
@@ -1629,13 +1604,6 @@ static __attribute__((noinline, noclone)) uint8_t app_launch(uint8_t slot)
     APP_ModalScreenSaverExit();
     BACKLIGHT_TurnOn();
 
-#ifdef ENABLE_FEAT_F4HWN_K5VIEWER
-    /* The caller enters from a debounced key event, so the resident key state
-     * still contains that trigger while the modal app is running. Clear it so
-     * K5Viewer is allowed to mirror overlay frames immediately. */
-    gKeyReading0 = KEY_INVALID;
-    gKeyReading1 = KEY_INVALID;
-#endif
 
     /* Pin RX to the user-selected VFO before the app runs. Under dual watch
      * gRxVfo is whichever VFO the receiver was parked on when F+7 was pressed,
@@ -1647,6 +1615,10 @@ static __attribute__((noinline, noclone)) uint8_t app_launch(uint8_t slot)
      * other VFO, so a TX app (APRS TX, Beacon, SSTV) would transmit there while
      * tx_freq() shows the selected one. Save all three pointers:
      * radio apps such as BEAM temporarily replace them while they run. */
+    /* Full Watch's priority VFOs live in the app scratch, which the app stack may take:
+     * no pointer into them may be saved here. Back to the plain VFOs; Full Watch reloads. */
+    if (gEeprom.RX_MODE == RX_MODE_FULL)
+        RADIO_SelectVfos();
     const uint8_t saved_rx_vfo = gEeprom.RX_VFO;
     VFO_Info_t *const saved_rx = gRxVfo;
     VFO_Info_t *const saved_tx = gTxVfo;
@@ -1655,16 +1627,17 @@ static __attribute__((noinline, noclone)) uint8_t app_launch(uint8_t slot)
     gRxVfo = gTxVfo;
     gCurrentVfo = gTxVfo;
     RADIO_SetupRegisters(true);
+    PAGER_Stop(); /* the app has the chip, its stack the pager's page */
 
-#ifdef ENABLE_FALCON_MESSAGES
-    MSG_SessionStart(); /* its first saved message is preceded by a marker */
-    PLOG_SessionStart(); /* so is its first POCSAG page */
-#endif
     app_entry_t entry = (app_entry_t)(((uint32_t)ws + h.entry_off) | 1u);
     app_running = true;
     app_cyc_base = APP_CYC_DIAGNOSTIC_START - app_cycles_raw();
     entry(&app_api);
     app_af_capture_close();
+    SSCOPE_Reset(); /* its state is in the app scratch the app may have used */
+    PAGER_Reset();  /* so is the pager's */
+    BK4819_RestoreFsk(); /* the FSK sync word and FIFO thresholds the app may have left (a TX app,
+                            FMessage before 3.1): the chip's own again, for FMessage and the pager */
     app_serial_release();
     app_running = false;
     APP_InvalidateNative();

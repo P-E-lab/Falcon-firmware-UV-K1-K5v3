@@ -72,6 +72,8 @@ extern uint16_t reg_4A_cache;
 extern uint16_t reg_7E_cache;
 
 void BK4819_Init(void);
+extern uint16_t gBK4819_FskBoot[3]; /* REG_5A, REG_5B, REG_5E after the chip's reset */
+void BK4819_RestoreFsk(void);    /* those three written back (after an app) */
 uint16_t BK4819_ReadRegister(BK4819_REGISTER_t Register);
 void BK4819_WriteRegister(BK4819_REGISTER_t Register, uint16_t Data);
 void BK4819_SetRegValue(RegisterSpec s, uint16_t v);

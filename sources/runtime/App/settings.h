@@ -59,14 +59,8 @@ enum {
 
 // Preserve the stored V3.1 LOW/MID/HIGH IDs (0/1/2). The remaining IDs use
 // the already reserved third power bit; all other channel bits stay intact.
-static inline uint8_t POWER_ToIndex(uint8_t power)
-{
-    return power == OUTPUT_POWER_LOW ? 0 : power <= OUTPUT_POWER_HIGH ? power + 4 : power - 2;
-}
-static inline uint8_t POWER_FromIndex(uint8_t index)
-{
-    return index == 0 ? OUTPUT_POWER_LOW : index >= 5 ? index - 4 : index + 2;
-}
+uint8_t POWER_ToIndex(uint8_t power);
+uint8_t POWER_FromIndex(uint8_t index);
 extern const char gPowerShort[OUTPUT_POWER_LEN][3];
 extern const char gPowerNames[OUTPUT_POWER_LEN][7];
 extern const char gLowPowerWatts[5][9];
@@ -102,8 +96,7 @@ enum ACTION_OPT_t {
     ACTION_OPT_REVERSE = 27,
     ACTION_OPT_MESSAGES = 28,
     ACTION_OPT_FMESSAGE = 29,
-    ACTION_OPT_BAND_SCAN = 30,
-    ACTION_OPT_SPECTRE_VFO = 31,
+    ACTION_OPT_POCSAG = 32, // the history's POCSAG page (4.1.0); 30/31 remain removed IDs (BAND SCAN, SPECTRE VFO)
     ACTION_OPT_LEN
 };
 
@@ -124,7 +117,11 @@ typedef enum ROGER_Mode_t ROGER_Mode_t;
 enum CHANNEL_DisplayMode_t { MDF_FREQUENCY = 0, MDF_CHANNEL, MDF_NAME, MDF_NAME_FREQ };
 typedef enum CHANNEL_DisplayMode_t CHANNEL_DisplayMode_t;
 
-enum RXMode_t { RX_MODE_SIMPLE = 0, RX_MODE_DUAL = 1, RX_MODE_FULL = 2, RX_MODE_ML = 3 };
+/* RX_MODE_SCOPE is only an argument of ACTION_SetRxMode: gEeprom.RX_MODE stays SIMPLE, gSingleScope set. */
+enum RXMode_t { RX_MODE_SIMPLE = 0, RX_MODE_DUAL = 1, RX_MODE_FULL = 2, RX_MODE_ML = 3, RX_MODE_SCOPE = 4 };
+extern bool gSingleScope; /* app/sscope.c */
+extern bool gSswBip;      /* SGL SCOPE: beep on a signal off the VFO (app/sscope.c) */
+extern bool gSswNarrow;   /* SGL SCOPE: 8 channels each side instead of 15 (app/sscope.c) */
 typedef enum RXMode_t RXMode_t;
 
 // PONSCR: the screen opened after power-up.
@@ -166,6 +163,7 @@ typedef struct {
     uint8_t SQUELCH_LEVEL;
     uint8_t TX_TIMEOUT_TIMER;
     bool KEY_LOCK;
+    bool CH_SORT_NUM; // ChSort: arrows walk MR memories by number, not by list
 #ifdef ENABLE_FEAT_F4HWN
     bool KEY_LOCK_PTT;
     bool SET_NAV;

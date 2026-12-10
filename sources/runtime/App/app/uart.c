@@ -735,64 +735,9 @@ static NATIVE_CODE(boot) uint8_t
     return operation;
 }
 
-void UART_HandleCommand(uint32_t Port)
+NATIVE_CODE(misc) static void UartSlotCommand(uint32_t Port, const UART_Command_t *pUART_Command)
 {
-    UART_Command_t *pUART_Command;
-
-    if (0) {
-    }
-#if defined(ENABLE_UART)
-    else if (Port == UART_PORT_UART) {
-        pUART_Command = &gCommand;
-    }
-#endif
-#if defined(ENABLE_USB)
-    else if (Port == UART_PORT_VCP) {
-        pUART_Command = &gCommand;
-    }
-#endif
-    else {
-        return;
-    }
-
-    if (APP_OverlayBusy() && pUART_Command->Header.ID != 0x0514 && pUART_Command->Header.ID != 0x051B &&
-        pUART_Command->Header.ID != 0x0730 && pUART_Command->Header.ID != 0x0736 &&
-        pUART_Command->Header.ID != 0x0738)
-        return;
-
-    // A PC reading or writing the configuration finds the VFO saved.
-    if (!APP_OverlayBusy())
-        SETTINGS_SaveVfoNow();
     switch (pUART_Command->Header.ID) {
-        case 0x0514:
-            CMD_0514(Port, pUART_Command->Buffer);
-            break;
-
-        case 0x051B:
-            CMD_051B(Port, pUART_Command->Buffer);
-            break;
-
-        case 0x051D:
-            CMD_051D(Port, pUART_Command->Buffer);
-            break;
-
-        case 0x051F: // Not implementing non-authentic command
-            break;
-
-        case 0x0521: // Not implementing non-authentic command
-            break;
-
-
-        case 0x05DD: // reset
-#if defined(ENABLE_OVERLAY)
-            overlay_FLASH_RebootToBootloader();
-#else
-            NVIC_SystemReset();
-#endif
-            break;
-
-#ifdef ENABLE_FEAT_F4HWN_MULTIBOOT
-        // ---- M4 slot management ("Firmware Slots") ------------------------
         case 0x0720: // slot info: read the 64-byte header only (fast, no CRC)
         {
             if (pUART_Command->Header.Size < 1u)
@@ -916,6 +861,77 @@ void UART_HandleCommand(uint32_t Port)
             SendReply(Port, &Reply, sizeof(Reply));
             break;
         }
+    }
+}
+
+void UART_HandleCommand(uint32_t Port)
+{
+    UART_Command_t *pUART_Command;
+
+    if (0) {
+    }
+#if defined(ENABLE_UART)
+    else if (Port == UART_PORT_UART) {
+        pUART_Command = &gCommand;
+    }
+#endif
+#if defined(ENABLE_USB)
+    else if (Port == UART_PORT_VCP) {
+        pUART_Command = &gCommand;
+    }
+#endif
+    else {
+        return;
+    }
+
+    if (APP_OverlayBusy() && pUART_Command->Header.ID != 0x0514 && pUART_Command->Header.ID != 0x051B &&
+        pUART_Command->Header.ID != 0x0730 && pUART_Command->Header.ID != 0x0736 &&
+        pUART_Command->Header.ID != 0x0738)
+        return;
+
+    // A PC reading or writing the configuration finds the VFO saved.
+    if (!APP_OverlayBusy())
+        SETTINGS_SaveVfoNow();
+    switch (pUART_Command->Header.ID) {
+        case 0x0514:
+            CMD_0514(Port, pUART_Command->Buffer);
+            break;
+
+        case 0x051B:
+            CMD_051B(Port, pUART_Command->Buffer);
+            break;
+
+        case 0x051D:
+            CMD_051D(Port, pUART_Command->Buffer);
+            break;
+
+        case 0x051F: // Not implementing non-authentic command
+            break;
+
+        case 0x0521: // Not implementing non-authentic command
+            break;
+
+
+        case 0x05DD: // reset
+#if defined(ENABLE_OVERLAY)
+            overlay_FLASH_RebootToBootloader();
+#else
+            NVIC_SystemReset();
+#endif
+            break;
+
+#ifdef ENABLE_FEAT_F4HWN_MULTIBOOT
+        // ---- M4 slot management ("Firmware Slots") ------------------------
+        case 0x0720:
+        case 0x0722:
+        case 0x0724:
+        case 0x0726:
+        case 0x0728:
+            if (APP_NativeBegin(NATIVE_MISC)) {
+                UartSlotCommand(Port, pUART_Command);
+                APP_NativeEnd();
+            }
+            break;
 #endif
 
 

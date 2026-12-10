@@ -18,9 +18,9 @@ from pathlib import Path
 
 import lzma
 
-# Module ids follow NATIVE_MENU (1) .. NATIVE_JOURNAL (14) in apps/app_overlay.h.
+# Module ids follow NATIVE_MENU (1) .. NATIVE_MISC (17) in apps/app_overlay.h.
 MODULES = ('menu', 'editor', 'rf', 'fm', 'vfo', 'scan', 'plot', 'lists', 'options', 'boot',
-           'menukeys', 'menuset', 'editkeys', 'messages')
+           'menukeys', 'menuset', 'editkeys', 'messages', 'scope', 'spset', 'misc')
 INTERNAL_FLASH = 120832            # 118 KiB application area
 INSTALL_MAGIC = 0x31534946         # "FIS1"
 
@@ -86,22 +86,35 @@ def pad4(data):
     return data + bytes(-len(data) % 4)
 
 
+def fill_asset_zone(sizes, capacity):
+    """Indexes of the entries that fill the asset zone best (subset sum on
+    4-byte words), the rest going to the bank zone. Deterministic: of equal
+    fills, the one reached first in entry order is kept."""
+    best = {0: ()}                       # words used -> entries
+    for i, size in enumerate(sizes):
+        words = size // 4
+        for used, chosen in sorted(best.items(), reverse=True):
+            total = used + words
+            if total * 4 <= capacity and total not in best:
+                best[total] = chosen + (i,)
+    return set(best[max(best)])
+
+
 def build_store(c, firmware, entries):
     """Place entries in the virtual store; returns (image, placements)."""
+    entries = [pad4(data) for data in entries]
+    asset = fill_asset_zone([len(data) for data in entries], c['STORE_JOURNAL'] - c['STORE_DATA_OFFSET'])
     image = bytearray(c['STORE_DATA_OFFSET'])
     placements = []
     zones = [(c['STORE_DATA_OFFSET'], c['STORE_JOURNAL']),
              (c['STORE_ASSET_SIZE'], c['STORE_SIZE'])]
     cursor = list(start for start, _ in zones)
-    for data in entries:
-        data = pad4(data)
-        for zone, (_, end) in enumerate(zones):
-            if cursor[zone] + len(data) <= end:
-                offset = cursor[zone]
-                cursor[zone] += len(data)
-                break
-        else:
+    for index, data in enumerate(entries):
+        zone = 0 if index in asset else 1
+        if cursor[zone] + len(data) > zones[zone][1]:
             raise SystemExit('external store full')
+        offset = cursor[zone]
+        cursor[zone] += len(data)
         if len(image) < offset + len(data):
             image.extend(b'\xff' * (offset + len(data) - len(image)))
         image[offset:offset + len(data)] = data
@@ -148,9 +161,10 @@ def main():
     store, placements, used_asset, used_bank = build_store(c, firmware, [resources] + modules)
 
     raw = firmware + store
-    # Raw LZMA1, lc = 0, lp = 0, pb = 1: the installer's decoder (App/pack_lzma.c)
-    # is fixed to these, so its probability tables stay small (3.7 KiB of RAM).
-    filters = [{'id': lzma.FILTER_LZMA1, 'preset': 9 | lzma.PRESET_EXTREME, 'lc': 0, 'lp': 0, 'pb': 1,
+    # Raw LZMA1, lc = 0, lp = 1, pb = 1: the installer's decoder (App/pack_lzma.c)
+    # is fixed to these, so its probability tables stay small (5.2 KiB of RAM).
+    # lp = 1 (literals by 2-byte position, the Thumb halfwords) saves ~1.9 KB.
+    filters = [{'id': lzma.FILTER_LZMA1, 'preset': 9 | lzma.PRESET_EXTREME, 'lc': 0, 'lp': 1, 'pb': 1,
                 'dict_size': 1 << 18}]
     compressed = lzma.compress(thumb_filter(raw, True), format=lzma.FORMAT_RAW, filters=filters)
     assert thumb_filter(lzma.decompress(compressed, format=lzma.FORMAT_RAW, filters=filters), False) == raw

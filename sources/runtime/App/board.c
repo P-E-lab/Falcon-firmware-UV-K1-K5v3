@@ -160,8 +160,10 @@ void BOARD_ADC_Init(void)
     LL_ADC_REG_SetSequencerLength(ADC1, LL_ADC_REG_SEQ_SCAN_DISABLE);
     LL_ADC_REG_SetSequencerDiscont(ADC1, LL_ADC_REG_SEQ_DISCONT_DISABLE);
     LL_ADC_REG_SetSequencerDiscont(ADC1, LL_ADC_REG_SEQ_DISCONT_DISABLE);
-    LL_ADC_REG_SetSequencerRanks(ADC1, LL_ADC_REG_RANK_1, LL_ADC_CHANNEL_8);
-    LL_ADC_SetChannelSamplingTime(ADC1, LL_ADC_CHANNEL_8, LL_ADC_SAMPLINGTIME_41CYCLES_5);
+    // Battery channel CH8 as rank 1 (SQR3 bits 0..4), 41.5 cycles (SMPR3 bit 24):
+    // written directly, the LL's generic channel decoding is large.
+    ADC1->SQR3 = (ADC1->SQR3 & ~0x1Fu) | 8u;
+    ADC1->SMPR3 = (ADC1->SMPR3 & ~(7u << 24)) | LL_ADC_SAMPLINGTIME_41CYCLES_5 << 24;
 
     LL_ADC_StartCalibration(ADC1);
     while (LL_ADC_IsCalibrationOnGoing(ADC1))

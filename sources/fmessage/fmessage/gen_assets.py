@@ -52,7 +52,11 @@ a.const("MELODY_MAX", max(len(m) for m in MELODIES))
 SEQ_DELAY = 0xFF
 a.const("SEQ_DELAY", SEQ_DELAY)
 
+SEQ_LENS = []
+
+
 def seq(name, pairs):
+    SEQ_LENS.append(4 * len(pairs))
     a.u16(name, [w for pair in pairs for w in pair])
 
 RESET = [(0x3F, 0x0000), (0x59, 0x0068), (SEQ_DELAY, 30), (0x30, 0x0000)]
@@ -66,6 +70,11 @@ seq("SEQ_SETUP", [
     (0x5C, 0x5665),             # hardware CRC on
     (0x5D, 0x4700),             # FSK data length 72 bytes
     (0x5E, 0x3204),
+    # FMessage 3.1: the sync word written, the BK4829's own at power-on (read on two radios,
+    # 2026-11-28): earlier versions never wrote it and relied on it, so 3.1 talks with them, and
+    # an app that left another one in the chip (e.g. 0xAAAA) no longer silences FMessage.
+    (0x5A, 0x85CF),
+    (0x5B, 0xAB45),
 ] + RESET)
 seq("SEQ_RX", RESET + [
     (0x02, 0x0000), (0x3F, 0x0000),
@@ -76,4 +85,5 @@ seq("SEQ_RX", RESET + [
 seq("SEQ_TX_LOAD", [(SEQ_DELAY, 30), (0x3F, 0x8000), (0x59, 0x8068), (0x59, 0x0068)])
 seq("SEQ_TX_GO", [(SEQ_DELAY, 20), (0x59, 0x2868)])
 seq("SEQ_TX_END", [(0x02, 0x0000), (SEQ_DELAY, 30)] + RESET + [(0x36, 0x0088)])
+a.const("SEQ_MAX_LEN", max(SEQ_LENS))  # bytes of the longest sequence: seq()'s buffer
 a.main()

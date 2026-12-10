@@ -484,8 +484,13 @@ __attribute__((noinline)) uint8_t INS_Run(void)
                 from_journal = true;
                 break;
             }
-        if (!from_journal && ms != MB_MARK_MISSING && ms != MB_MARK_VALID && ms != MB_MARK_LEGACY)
-            return MB_ERR_SPI;
+        /* A corrupt marker with no Main in slot 0 (a DFU over a firmware without multiboot left data
+         * there: S3 E6): nothing to protect, Main installed, as the runtime's boot adopts it */
+        if (!from_journal && ms != MB_MARK_MISSING && ms != MB_MARK_VALID && ms != MB_MARK_LEGACY) {
+            const uint8_t main = MB_SlotInfo(MB_SLOT_BACKUP, NULL);
+            if (ms != MB_MARK_CORRUPT || (main != MB_ERR_MAGIC && main != MB_ERR_NOT_COMMITTED))
+                return MB_ERR_SPI;
+        }
     }
     if (slot >= MB_SLOT_COUNT)
         return MB_ERR_SLOT;

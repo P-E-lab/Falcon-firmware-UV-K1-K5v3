@@ -1,3 +1,4 @@
+#include "app/pager.h"
 #include "app/fm.h"
 #include "apps/app_overlay.h"
 #include "app/monitor.h"
@@ -22,6 +23,7 @@
 #include <stdlib.h> // abs()
 #include "menu.h"
 #include "app/spectrum.h"
+#include "app/sscope.h"
 #include "bitmaps.h"
 #include "board.h"
 #include "driver/bk4819.h"
@@ -128,7 +130,7 @@ void UI_DisplayAudioBar(void)
     RxBlinkLed = 0;
     RxBlinkLedCounter = 0;
     BK4819_ToggleGpioOut(BK4819_GPIO6_PIN2_GREEN, false);
-    const uint8_t line = gEeprom.RX_MODE != RX_MODE_SIMPLE ? 3 : 4;
+    const uint8_t line = gEeprom.RX_MODE != RX_MODE_SIMPLE || gSingleScope ? 3 : 4;
     uint8_t saved[128];
     UI_BeginCenterStrip(line, saved);
     UI_DrawTxAudioBar(line);
@@ -181,7 +183,7 @@ void DisplayRSSIBar(const bool now)
     if (gScreenToDisplay != DISPLAY_MAIN || gCurrentFunction == FUNCTION_TRANSMIT ||
         (gEeprom.KEY_LOCK && gKeypadLocked > 0) || center_line != CENTER_LINE_RSSI)
         return;
-    const uint8_t line = gEeprom.RX_MODE != RX_MODE_SIMPLE ? 3 : 4;
+    const uint8_t line = gEeprom.RX_MODE != RX_MODE_SIMPLE || gSingleScope ? 3 : 4;
     const int16_t dbm = BK4819_GetRSSI_dBm() + dBmCorrTable[gRxVfo->Band];
     uint8_t saved[128];
     UI_BeginCenterStrip(line, saved);
@@ -279,9 +281,9 @@ __attribute__((noinline)) bool UI_ScanBlinkVisible(void)
     return ((gGlobalSysTickCounter / 50u) & 1u) == 0;
 }
 
-void UI_RefreshDualActivity(void)
+static NATIVE_CODE(plot) void UI_RefreshDualActivity(void)
 {
-    if (gEeprom.RX_MODE == RX_MODE_SIMPLE || gScreenToDisplay != DISPLAY_MAIN ||
+    if ((gEeprom.RX_MODE == RX_MODE_SIMPLE && !gSingleScope) || gScreenToDisplay != DISPLAY_MAIN ||
         center_line == CENTER_LINE_IN_USE || gCurrentFunction == FUNCTION_TRANSMIT ||
         (gLowBattery && !gLowBatteryConfirmed) || (gEeprom.KEY_LOCK && gKeypadLocked))
         return;
@@ -294,14 +296,14 @@ void UI_RefreshDualActivity(void)
     const uint8_t scanning = APP_GetScanningVfo();
     if (FUNCTION_IsRx()) {
         dualRxArrowVisible = visible;
-        const uint8_t line = (gEeprom.RX_VFO & 1u) ? 4 : 0;
+        const uint8_t line = (gEeprom.RX_VFO & 1u) && !gSingleScope ? 4 : 0; // SGL SCOPE: on top
         const uint8_t *arrow = visible ? BITMAP_VFO_Default : BITMAP_VFO_Empty;
         if (memcmp(gFrameBuffer[line], arrow, sizeof(BITMAP_VFO_Default))) {
             memcpy(gFrameBuffer[line], arrow, sizeof(BITMAP_VFO_Default));
             ST7565_DrawLine(0, line + 1, gFrameBuffer[line], sizeof(BITMAP_VFO_Default));
         }
     } else if (scanning < 2) {
-        const uint8_t line = scanning ? 4 : 0;
+        const uint8_t line = scanning && !gSingleScope ? 4 : 0;
         uint8_t saved[22];
         memcpy(saved, gFrameBuffer[line] + 8, sizeof(saved));
         memset(gFrameBuffer[line] + 8, 0, sizeof(saved));
@@ -313,7 +315,8 @@ void UI_RefreshDualActivity(void)
         dualRxArrowVisible = true;
 }
 
-void UI_MAIN_TimeSlice500ms(void)
+/* Every 500 ms on the main screen, in the plot module (the resident wrapper below). */
+static NATIVE_CODE(plot) void UI_MAIN_TimeSlice500msNative(void)
 {
     // Only update if main display is active
     if (gScreenToDisplay == DISPLAY_MAIN && !gFmRadioMode) {
@@ -327,7 +330,7 @@ void UI_MAIN_TimeSlice500ms(void)
         // Update RSSI bar during reception
         if (FUNCTION_IsRx()) {
             DisplayRSSIBar(true);
-            if (gEeprom.RX_MODE == RX_MODE_SIMPLE && !(gLowBattery && !gLowBatteryConfirmed) &&
+            if (gEeprom.RX_MODE == RX_MODE_SIMPLE && !gSingleScope && !(gLowBattery && !gLowBatteryConfirmed) &&
                 !(gEeprom.KEY_LOCK && gKeypadLocked)) {
                 uint8_t saved[64];
                 memcpy(saved, gFrameBuffer[6] + 96, 32);
@@ -342,7 +345,8 @@ void UI_MAIN_TimeSlice500ms(void)
         UI_RefreshDualActivity();
         char scanSQL[8];
         if (APP_ScanSqlText(scanSQL)) {
-            const unsigned y = gEeprom.RX_MODE == RX_MODE_SIMPLE ? 49 : ((gEeprom.TX_VFO & 1u) ? 49 : 17);
+            const unsigned y = gEeprom.RX_MODE == RX_MODE_SIMPLE ? (gSingleScope ? 17 : 49)
+                                                                 : ((gEeprom.TX_VFO & 1u) ? 49 : 17);
             UI_DrawScanSQL(scanSQL, y);
             ST7565_DrawLine(0, y / 8 + 1, gFrameBuffer[y / 8], 25);
         }
@@ -364,6 +368,15 @@ void UI_MAIN_TimeSlice500ms(void)
             }
         }
 #endif
+    }
+}
+
+void UI_MAIN_TimeSlice500ms(void)
+{
+    // Not while a POCSAG page may be coming: the RSSI bar and the VFO arrow wait (app/pager.h).
+    if (gScreenToDisplay == DISPLAY_MAIN && !gFmRadioMode && !PAGER_Busy() && APP_NativeBegin(NATIVE_PLOT)) {
+        UI_MAIN_TimeSlice500msNative();
+        APP_NativeEnd();
     }
 }
 
@@ -600,53 +613,25 @@ static __attribute__((noinline)) void UI_DrawMemoryList(uint16_t channel, uint8_
         UI_DrawText5x5(word, 128 - 23, y, 4);
 }
 
-// BAND SCAN: the band's first three letters where a memory shows its list
-// initials, without the pill.
-static __attribute__((noinline)) void UI_DrawBandInitials(uint8_t vfo, uint8_t line)
-{
-    const char *band = APP_GetScanningVfo() == vfo ? APP_ScanBandName() : NULL;
-    if (!band)
-        return;
-    const unsigned n = strlen(band) < 3 ? strlen(band) : 3;
-    UI_DrawText5x5(band, 104 + (21 - (n * 6 - 1)) / 2, line * 8 + 9, n);
-}
-
 // Frequency mode: the name of the first memory on the VFO frequency, or
 // "CH-0012" when it has none; false without a memory. The memories are
 // searched once per frequency (and after a flash write); while this VFO is
-// scanned, only when the scan stops on a signal. BAND SCAN shows its band
-// name instead of VFO A/B.
-static __attribute__((noinline)) bool UI_VfoMemoryName(char *title, uint8_t vfo, uint32_t frequency, uint8_t line)
+// scanned, only when the scan stops on a signal.
+static __attribute__((noinline)) bool UI_VfoMemoryName(char *title, uint8_t vfo, uint32_t frequency)
 {
-    UI_DrawBandInitials(vfo, line);
     static uint32_t seen[2];
     static uint16_t found[2];
     static uint8_t writes[2];
-    const bool scanned = APP_GetScanningVfo() == vfo;
-    const char *band = scanned ? APP_ScanBandName() : NULL;
-    if (scanned && !APP_VfoScanListening()) {
-        // While it scans: BAND SCAN keeps its last reception, else its band.
-        frequency = band ? APP_ScanLastRx() : 0;
-        if (!frequency) {
-            if (!band)
-                return false;
-            strcpy(title, band);
-            return true;
-        }
-    }
+    if (APP_GetScanningVfo() == vfo && !APP_VfoScanListening())
+        return false;
     if (seen[vfo] != frequency || writes[vfo] != gFlashWrites) {
         seen[vfo] = frequency;
         writes[vfo] = gFlashWrites;
         found[vfo] = APP_MemoryOnFrequency(frequency);
     }
     const uint16_t channel = found[vfo];
-    if (!IS_MR_CHANNEL(channel)) {
-        if (!band)
-            return false;
-        // BAND SCAN: the frequency of its reception, kept until the next one.
-        sprintf(title, "%u.%05u", (unsigned)(frequency / 100000), (unsigned)(frequency % 100000));
-        return true;
-    }
+    if (!IS_MR_CHANNEL(channel))
+        return false;
     SETTINGS_FetchChannelName(title, channel);
     if (!title[0])
         sprintf(title, "CH-%04u", channel + 1);
@@ -741,7 +726,7 @@ uint8_t gUiScanPartial;
 static __attribute__((noinline)) void UI_DrawSingleVfoTitle(uint8_t vfo, bool inputting)
 {
     char name[22];
-    if (inputting || !UI_VfoMemoryName(name, vfo, gEeprom.VfoInfo[vfo].pRX->Frequency, 0))
+    if (inputting || !UI_VfoMemoryName(name, vfo, gEeprom.VfoInfo[vfo].pRX->Frequency))
         strcpy(name, "VFO");
     UI_PrintStringSmallNormal(name, 2, 0, 0);
     const unsigned end = 3 + strlen(name) * 7; // the name's ink only
@@ -822,7 +807,7 @@ static void UI_DisplayMainDual(void)
             SETTINGS_FetchChannelName(title, channel);
             if (title[0] == '\0')
                 sprintf(title, "CH-%04u", channel + 1);
-        } else if (!UI_VfoMemoryName(title, vfo, info->pRX->Frequency, line)) {
+        } else if (!UI_VfoMemoryName(title, vfo, info->pRX->Frequency)) {
             sprintf(title, "VFO %c", vfo == 0 ? 'A' : 'B');
         }
         // Reserve the right-hand memory/list block without overlapping names.
@@ -1124,19 +1109,90 @@ NATIVE_CODE(vfo) void UI_DisplayMainNative(void)
         UI_PrintStringSmallBold(direction[vfoInfo->TX_OFFSET_FREQUENCY_DIRECTION % 3], LCD_WIDTH + 4, 0, 2);
     }
     if (gCurrentFunction == FUNCTION_TRANSMIT)
-        GUI_DisplaySmallestDark("TX", 2, 23, false, false);
+        GUI_DisplayTxRxLabel("TX");
     else if (FUNCTION_IsRx())
-        GUI_DisplaySmallestDark("RX", 2, 23, false, false);
+        GUI_DisplayTxRxLabel("RX");
     UI_DrawSingleParameterLabels();
     UI_DrawCenterLine();
     UI_DrawSingleValues();
     if (gScreenToDisplay != DISPLAY_CHANNEL)
         ST7565_BlitFullScreen();
 }
+/* Dual layout (and SGL SCOPE, 4.1.0): a VFO on a frequency without a memory, or a frequency
+ * being typed, gets big digits as in F4HWN v7: x 32 on its title and frequency lines, the last
+ * two digits small at x 113. A memory, or a frequency with one, keeps its name and small digits. */
+NATIVE_CODE(plot) void UI_DualBigFrequencyNative(void)
+{
+    /* SGL SCOPE: only the selected VFO, moved to the top (UI_DisplayMain); the other's lines
+     * hold the scope. */
+    const bool scope = gSingleScope && gEeprom.RX_MODE == RX_MODE_SIMPLE;
+    for (unsigned vfo = 0; vfo < 2; vfo++) {
+        const bool main = vfo == (gEeprom.TX_VFO & 1u);
+        if (scope && !main)
+            continue;
+        const uint8_t line = vfo && !scope ? 4 : 0;
+        if (IS_MR_CHANNEL(gEeprom.ScreenChannel[vfo]) || APP_GetFullWatchDisplayVfo(vfo) ||
+            VfoState[vfo] != VFO_STATE_NORMAL)
+            continue;
+        const VFO_Info_t *info = &gEeprom.VfoInfo[vfo];
+        const bool input = main && INPUTBOX_FrequencyIsActive();
+        char s[22];
+        if (!input && UI_VfoMemoryName(s, vfo, info->pRX->Frequency))
+            continue;
+        const uint32_t f = main && gCurrentFunction == FUNCTION_TRANSMIT ? info->pTX->Frequency : info->pRX->Frequency;
+        if (input)
+            strcpy(s, INPUTBOX_FrequencyGetString());
+        else
+            sprintf(s, "%3u.%05u", (unsigned)(f / 100000u), (unsigned)(f % 100000u));
+        const char *dot = strchr(s, '.');
+        if (dot && dot - s > 3)
+            continue; // from 1 GHz the big digits do not fit: small, as in v7
+        memset(gFrameBuffer[line] + 32, 0, LCD_WIDTH - 32);
+        memset(gFrameBuffer[line + 1] + 32, 0, LCD_WIDTH - 32);
+        if (strlen(s) > 7)
+            UI_PrintStringSmallNormal(s + 7, 113, 0, line + 1);
+        s[7] = 0;
+        UI_DisplayFrequency(s, 32, line, false);
+    }
+}
+
+/* The Dual layout is finished here: big digits (plot module), and for SGL SCOPE the selected
+ * VFO on top (pages 0-2) and the scope in pages 4-6 (scope module), frozen during a scan. The vfo
+ * module is full: for SGL SCOPE it draws the Dual screen while RX_MODE reads DUAL for the time
+ * of the drawing (the 10 ms interrupt ignores it, scheduler.c). The LCD is held until the
+ * screen is complete, the pages of a scan step included. Dual during a VFO scan: its partial
+ * pages are drawn and sent by the vfo module itself. */
 void UI_DisplayMain(void)
 {
+    const bool plain = APP_GetScanningVfo() == UINT8_MAX;
+    const bool scope = gSingleScope && gEeprom.RX_MODE == RX_MODE_SIMPLE;
+    const bool dual = scope || (gEeprom.RX_MODE != RX_MODE_SIMPLE && plain);
+    if (scope)
+        gEeprom.RX_MODE = RX_MODE_DUAL;
+    gLcdHold = dual;
     if (APP_NativeBegin(NATIVE_VFO)) {
         UI_DisplayMainNative();
         APP_NativeEnd();
     }
+    if (scope)
+        gEeprom.RX_MODE = RX_MODE_SIMPLE;
+    if (!dual)
+        return;
+    gLcdHold = false;
+    if (!(gLowBattery && !gLowBatteryConfirmed) && !(gEeprom.KEY_LOCK && gKeypadLocked > 0)) {
+        // A frequency scan step draws only the title and frequency pages of its VFO.
+        if (scope && (gEeprom.TX_VFO & 1u))
+            memcpy(gFrameBuffer[0], gFrameBuffer[4],
+                   (!plain && gUiScanPartial == UI_SCAN_FREQUENCY ? 2 : 3) * LCD_WIDTH);
+        if (plain && APP_NativeBegin(NATIVE_PLOT)) {
+            UI_DualBigFrequencyNative();
+            APP_NativeEnd();
+        }
+        if (scope && APP_NativeBegin(NATIVE_SCOPE)) {
+            SSCOPE_FrameNative(); /* the scan's follow, then the scope */
+            APP_NativeEnd();
+        }
+    }
+    if (gScreenToDisplay != DISPLAY_CHANNEL)
+        ST7565_BlitFullScreen();
 }

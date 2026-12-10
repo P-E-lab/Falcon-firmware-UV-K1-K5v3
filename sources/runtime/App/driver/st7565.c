@@ -26,6 +26,7 @@
 #include "driver/system.h"
 #include "driver/spi_guard.h"
 #include "misc.h"
+#define VIEWER_BLIT()
 
 #define SPIx SPI1
 
@@ -35,12 +36,9 @@
 uint8_t gStatusLine[LCD_WIDTH];
 uint8_t gFrameBuffer[FRAME_LINES][LCD_WIDTH];
 static bool lcd_error;
+bool gLcdHold; // a screen drawn in two steps (SGL SCOPE): its first full blit is skipped
 
 #ifdef ENABLE_FEAT_F4HWN
-/* Last status line sent, so that only its changed columns are sent again. */
-static uint8_t statusSent[LCD_WIDTH];
-static bool statusSentValid;
-
 /* Partial refresh: a fingerprint of each frame page as last sent to the LCD.
  * ST7565_BlitFullScreen() only sends the pages whose content changed, so a
  * moving selection reaches the panel in one short burst. Any other write path
@@ -55,7 +53,6 @@ static uint32_t lastFullRefresh;
 static void InvalidatePages(void)
 {
     pageHashValid = 0;
-    statusSentValid = false;
 }
 
 static uint32_t PageHash(const uint8_t *page)
@@ -190,7 +187,6 @@ void ST7565_BlitScreen(uint8_t line)
     ST7565_WriteByte(0x40);
 
     if (line == 0) {
-        statusSentValid = false; // raw API page writes bypass the cached status sender
         DrawLine(0, 0, gStatusLine, LCD_WIDTH);
     } else if (line <= FRAME_LINES) {
         pageHashValid &= (uint8_t) ~(1u << (line - 1));
@@ -207,6 +203,9 @@ void ST7565_BlitScreen(uint8_t line)
 
 void ST7565_BlitFullScreen(void)
 {
+    if (gLcdHold)
+        return;
+    VIEWER_BLIT();
     if ((uint32_t)(gGlobalSysTickCounter - lastFullRefresh) >= FULL_REFRESH_PERIOD_10MS) {
         InvalidatePages();
         lastFullRefresh = gGlobalSysTickCounter;
@@ -240,28 +239,17 @@ void ST7565_BlitFullScreen(void)
 
 void ST7565_BlitLine(unsigned line)
 {
+    if (gLcdHold)
+        return;
+    VIEWER_BLIT();
     ST7565_BlitScreen(line + 1);
 }
 
 void ST7565_BlitStatusLine(void)
 {
-    unsigned first = 0, last = LCD_WIDTH;
-    if (statusSentValid) {
-        while (first < LCD_WIDTH && statusSent[first] == gStatusLine[first])
-            ++first;
-        if (first == LCD_WIDTH)
-            return;
-        while (last > first && statusSent[last - 1] == gStatusLine[last - 1])
-            --last;
-    }
-    const uint8_t edge = gStatusLine[0] & gStatusLine[LCD_WIDTH - 1] & 0x7f;
-    const uint8_t oldEdge = statusSent[0] & statusSent[LCD_WIDTH - 1] & 0x7f;
-    if (!statusSentValid || edge != oldEdge)
-        ST7565_BlitScreen(0);
-    else
-        ST7565_DrawLine(first, 0, gStatusLine + first, last - first);
-    memcpy(statusSent, gStatusLine, LCD_WIDTH);
-    statusSentValid = !lcd_error;
+    VIEWER_BLIT();
+    /* Always the whole line: its 128-byte change cache went back to RAM (app stack). */
+    ST7565_BlitScreen(0);
 }
 
 #else

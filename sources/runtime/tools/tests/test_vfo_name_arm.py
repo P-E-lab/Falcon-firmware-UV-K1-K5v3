@@ -1,7 +1,7 @@
 """Actual ARM: in frequency mode the VFO title is the name of the first memory
 on its frequency ("CH-0012" without a name, bands excluded, 20 Hz apart at
 most), searched once per frequency and after a flash write, never while that
-VFO is scanned. SK2 in a VFO frequency or band scan blacklists the frequency
+VFO is scanned. SK2 in a VFO frequency scan blacklists the frequency
 in the Spectre blacklist, which those scans then skip."""
 from harness import *
 
@@ -45,31 +45,7 @@ scanning[0] = 255
 assert title(0, 14550000) == b'RELAIS'  # after the scan: its own frequency
 print('PASS title: once per frequency and after a write; while scanned, only on a reception')
 
-# BAND SCAN: the band name at the start, then its last reception (name, or the
-# frequency off the memories) until the next one; its initials at the right.
-VB = addr('vfoBand')
-put32(VB + 4, 13700000); u.mem_write(VB + 11, b'AIR\0'); put32(VB + 20, 0)  # stop, name, lastRx
-put8(addr('vfoScan'), 1); scanning[0] = 0; lookups.clear()
-drawn = []
-for k in list(sym):
-    if k.startswith('UI_DrawText5x5'):
-        stub(k, lambda p, x, y, n, *a: (drawn.append((bytes(u.mem_read(p, n)), x, y)), ret()))
-assert title(0, 12880000) == b'AIR' and not lookups      # scanning, no reception yet: the band
-assert (b'AIR', 106, 9) in drawn, drawn                  # its initials where the list's are, no pill
-put32(VB + 20, 14550000)                                 # last reception on a memory
-assert title(0, 12880000) == b'RELAIS'                    # kept while it scans
-put32(VB + 20, 12882500)
-assert title(0, 12880000) == b'128.82500'                   # off the memories: the frequency
-listening(1)
-assert title(0, 12890000) == b'128.90000'                   # a new reception replaces it
-listening(0); put8(addr('vfoScan'), 1)
-drawn.clear(); assert title(1, 43300000) == b'CH-0005' and not drawn  # the other VFO: no band
-put32(VB + 4, 0)                                          # a plain frequency scan: VFO A
-assert title(0, 12880000) is None
-put8(addr('vfoScan'), 0); scanning[0] = 255
-print('PASS BAND SCAN title: band at the start, then the last reception kept; band initials at the right')
-
-# SK2 blacklist in a VFO frequency/band scan: Measure skips the frequency.
+# SK2 blacklist in a VFO frequency scan: Measure skips the frequency.
 f = {'sf': 'offsetof(ScanInfo,f)'}
 probe = B / 'vfo_name_probe.c'
 probe.write_text('#include <stddef.h>\n#include "' + str(ROOT / 'App/app/spectrum.c') +

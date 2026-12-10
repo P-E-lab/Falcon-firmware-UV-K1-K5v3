@@ -134,11 +134,14 @@ uint8_t APP_GetScanningVfo(void); // UINT8_MAX outside a VFO scan.
 void APP_RunSpectrum(void);
 void APP_RunScanner(Mode mode, bool sentinel);
 void APP_RunSentinel(void);
-void APP_RunSpectreVfo(void);
 void APP_RunHistory(void);
 void APP_RunMessages(void);
+void APP_RunPocsag(void);
 #define SCAN_VFO_FREQUENCY 0x40u
 void APP_RunCurrentScanList(uint8_t list);
+/* The list POCSAG's scan (long *) stopped on a page: started again by app.c once the pager gives
+ * the memory back, unless a key was pressed meanwhile (0: none). */
+extern uint8_t gPocsagScanList;
 void APP_RunAllMemoryScan(void);
 extern uint8_t gVfoScanSQL, gSpectrumSQL, gScanSQLHys;
 extern uint16_t gScanSqlPreview;
@@ -160,11 +163,8 @@ bool APP_MLWatchEligible(void);
 void APP_RunMLWatch(void);
 VFO_Info_t *APP_GetMLWatchDisplayVfo(uint8_t vfo);
 void APP_RunVfoScanRange(void);
-void APP_RunBandScan(void);
 uint16_t APP_MemoryOnFrequency(uint32_t freq);
 bool APP_VfoScanListening(void);
-const char *APP_ScanBandName(void);
-uint32_t APP_ScanLastRx(void);
 void APP_RunSpectrumMode(Mode mode); // 0=FREQ, 1=SCANLIST, 2=RANGE, 3=BAND
 void ClearSettings(void);
 void LoadSettings(void);

@@ -3,8 +3,8 @@ import ast, logging, re, types
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-D1K = ROOT / 'chirp/falcon1k.chirp.v4.0.0.py'
-D4K = ROOT / 'chirp/falcon4k.chirp.v4.0.0.py'
+D1K = ROOT / 'chirp/falcon1k.chirp.v4.1.0.py'
+D4K = ROOT / 'chirp/falcon4k.chirp.v4.1.0.py'
 
 
 def hello(path, wire):
@@ -52,7 +52,7 @@ tree = ast.parse(src)
 cls = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == 'UVK5RadioEgzumer')
 model = next(n.value.value for n in cls.body if isinstance(n, ast.Assign)
              and any(isinstance(t, ast.Name) and t.id == 'MODEL' for t in n.targets))
-assert model == 'UV-K1 / UV-K5 V3 Falcon 1K v4.0.0'
+assert model == 'UV-K1 / UV-K5 V3 Falcon 1K v4.1.0'
 node = next(n for n in cls.body if isinstance(n, ast.FunctionDef) and n.name == '_supports_navigation')
 tmp = {}
 exec(compile(ast.Module(body=[node], type_ignores=[]), str(D1K), 'exec'), tmp)

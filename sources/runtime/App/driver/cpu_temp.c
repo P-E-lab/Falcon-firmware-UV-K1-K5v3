@@ -1,3 +1,4 @@
+#include "apps/app_overlay.h"
 #include "cpu_temp.h"
 #include "py32f071_ll_adc.h"
 #include "py32f071_ll_utils.h"
@@ -11,17 +12,26 @@
 /* Iterations to poll for end-of-conversion (~2 ms at 48 MHz with slow sampling) */
 #define ADC_CONVERSION_TIMEOUT_ITERATIONS 20000
 
-/* Perform a single ADC conversion on the given internal channel.
- * Saves and restores the regular-channel sequencer so battery readings
- * are unaffected after the call. */
-static uint16_t ReadInternalChannel(uint32_t channel, uint32_t path)
+/* Rank 1 of the regular sequencer (SQR3 bits 0..4) and the channel's sampling
+ * time, written directly: the LL's generic channel decoding took 250 B.
+ * smpr, shift: the channel's sampling-time register and bit position
+ * (CH8 SMPR3 bit 24, CH16 SMPR2 bit 18, CH17 SMPR2 bit 21). */
+NATIVE_CODE(boot) static void AdcRank1(uint32_t number, volatile uint32_t *smpr, uint8_t shift, uint32_t time)
+{
+    ADC1->SQR3 = (ADC1->SQR3 & ~0x1Fu) | number;
+    *smpr = (*smpr & ~(7u << shift)) | time << shift;
+}
+
+/* Perform a single ADC conversion on the given internal channel (number,
+ * SMPR2 bit position) and put the battery channel (CH8) back as rank 1, so
+ * battery readings are unaffected after the call. */
+NATIVE_CODE(boot) static uint16_t ReadInternalChannel(uint32_t number, uint8_t shift, uint32_t path)
 {
     /* Enable the internal path (TEMPSENSOR or VREFINT) */
     LL_ADC_SetCommonPathInternalCh(ADC1_COMMON, path);
 
     /* Configure rank-1 to the requested internal channel */
-    LL_ADC_REG_SetSequencerRanks(ADC1, LL_ADC_REG_RANK_1, channel);
-    LL_ADC_SetChannelSamplingTime(ADC1, channel, LL_ADC_SAMPLINGTIME_239CYCLES_5);
+    AdcRank1(number, &ADC1->SMPR2, shift, LL_ADC_SAMPLINGTIME_239CYCLES_5);
 
     /* Trigger and wait */
     LL_ADC_ClearFlag_EOS(ADC1);
@@ -35,25 +45,24 @@ static uint16_t ReadInternalChannel(uint32_t channel, uint32_t path)
 
     /* Restore: disable internal path, put battery channel (CH8) back */
     LL_ADC_SetCommonPathInternalCh(ADC1_COMMON, LL_ADC_PATH_INTERNAL_NONE);
-    LL_ADC_REG_SetSequencerRanks(ADC1, LL_ADC_REG_RANK_1, LL_ADC_CHANNEL_8);
-    LL_ADC_SetChannelSamplingTime(ADC1, LL_ADC_CHANNEL_8, LL_ADC_SAMPLINGTIME_41CYCLES_5);
+    AdcRank1(8, &ADC1->SMPR3, 24, LL_ADC_SAMPLINGTIME_41CYCLES_5);
 
     return result;
 }
 
-static uint16_t GetVref_mV(void)
+NATIVE_CODE(boot) static uint16_t GetVref_mV(void)
 {
-    uint16_t raw = ReadInternalChannel(LL_ADC_CHANNEL_VREFINT, LL_ADC_PATH_INTERNAL_VREFINT);
+    uint16_t raw = ReadInternalChannel(17, 21, LL_ADC_PATH_INTERNAL_VREFINT);
     if (raw == 0u)
         return 3300u;
     return (uint16_t)(((uint32_t)VREFINT_MV * 4095u) / (uint32_t)raw);
 }
 
-int16_t CpuTemp_ReadDeciCelsius(void)
+NATIVE_CODE(boot) int16_t CpuTemp_ReadDeciCelsius(void)
 {
     uint16_t ts_cal1 = *TS_CAL1_ADDR;
     uint16_t ts_cal2 = *TS_CAL2_ADDR;
-    uint16_t ts_data = ReadInternalChannel(LL_ADC_CHANNEL_TEMPSENSOR, LL_ADC_PATH_INTERNAL_TEMPSENSOR);
+    uint16_t ts_data = ReadInternalChannel(16, 18, LL_ADC_PATH_INTERNAL_TEMPSENSOR);
     uint16_t vdda_mv = GetVref_mV();
 
     /* Normalise reading to the calibration baseline of VDDA_NOMINAL_MV */
@@ -80,7 +89,7 @@ void CpuInfo_GetUID(uint32_t *w0, uint32_t *w1, uint32_t *w2)
 }
 
 #include "external/printf/printf.h"
-void CpuTemp_Format(char *text)
+NATIVE_CODE(boot) void CpuTemp_Format(char *text)
 {
     const int16_t temperature = CpuTemp_ReadDeciCelsius();
     const int value = temperature < 0 ? -temperature : temperature;

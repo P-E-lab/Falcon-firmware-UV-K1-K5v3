@@ -3,6 +3,13 @@
 
 #include <stdint.h>
 
+/* The temperature functions run in the boot module (the welcome screen's
+ * system line): call them from boot module code only, or between
+ * APP_NativeBegin(NATIVE_BOOT) and APP_NativeEnd(). */
+#ifdef ENABLE_CPU_TEMP
+#error "CpuTemp_* run in the boot module: wrap Spectre's call in APP_NativeBegin(NATIVE_BOOT)"
+#endif
+
 /**
  * @brief Read the internal CPU temperature sensor.
  * @return Temperature in deci-Celsius (e.g. 255 = 25.5 °C).

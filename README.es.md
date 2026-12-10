@@ -1,4 +1,4 @@
-# Falcon v4.0.0
+# Falcon v4.1.0
 
 [English](README.md) | [Français](README.fr.md) | **Español** | [Русский](README.ru.md)
 
@@ -7,18 +7,19 @@ Firmware para UV-K1 / K5(v3), derivado de [Sonic](https://github.com/Robby69400/
 - Falcon convierte el UV-K1 / K5(v3) en un escáner y receptor rápido y completo, con las herramientas para encontrar, seguir y decodificar lo que hay en el aire. Todo sigue siendo práctico y legible.
 - Los canales, listas y bandas se pueden crear y editar directamente desde el teclado.
 - Un escáner muy rápido: el escaneo Normal recorre unos 300 canales por segundo y FastScan alcanza unos 500 canales por segundo; una memoria entera de cientos de canales pasa en segundos.
-- Escaneo directo desde el VFO: Long * escanea la lista del canal, F + * escanea todos los canales en FastScan, con A y B en modo frecuencia Long * escanea el rango entre ambos, y el atajo BAND SCAN escanea una banda guardada, manteniendo la pantalla del VFO; el atajo SPECTRE VFO abre el Espectro alrededor de la frecuencia del VFO.
-- Full Watch sigue los dos VFO y hasta cuatro canales prioritarios; Multilist Watch escanea tus listas de memorias en segundo plano.
-- El Espectro y Sentinel escanean listas, bandas o rangos, con un Historial de hasta 200 detecciones y listas negras; el Espectro añade una cascada (tecla 8) y un zoom alrededor de la última recepción (tecla 4).
+- Cinco modos de recepción, que se alternan con RXMOD: Single VFO / Single Scope Watch (SGL SCOPE), un solo VFO con un scope en directo de los canales alrededor, LED, retroiluminación y pitido opcional ante una señal cercana a la suya / Dual VFO / Full Watch, los dos VFO + hasta cuatro canales prioritarios / Multilist Watch, las listas de memorias de los dos VFO escaneadas en segundo plano.
+- Escaneo directo desde el VFO: Long * escanea la lista del canal, F + * escanea todos los canales en FastScan, con A y B en modo frecuencia Long * escanea el rango entre ambos.
+- El Espectro y Sentinel escanean listas, bandas o rangos, con un Historial de hasta 200 detecciones y listas negras; el Espectro añade una cascada (tecla 8) y un zoom alrededor de la última recepción (tecla 4). Las bandas pueden agruparse en cuatro presets, que se recuperan con las teclas 1 y 3 y se guardan con la tecla 7 (también en CHIRP).
 - SKIP MEM (tecla 7) oculta las frecuencias que ya están en memoria en el Espectro y Sentinel, para encontrar frecuencias nuevas.
+- Decodificador POCSAG integrado, con detección automática 512 / 1200 Bd: hasta 25 frecuencias de buscapersonas en una lista de memorias llamada POCSAG, para escuchar una en el VFO o escanear la lista con Long *. Mensajes de hasta 230 caracteres, unos 120 guardados en el Historial (450 de 40 caracteres), incluso tras apagar. LED, pitido y sobre al recibir, atajo F1 / F2 / M Long a los mensajes POCSAG; funciona en Single, Dual y Full Watch.
+- Opción de menú ChSort: recorrer las memorias del VFO por lista o por número de CHIRP.
 - Pantallas claras, con una página Keys Infos en F (#) que indica la función de cada tecla en la pantalla actual.
 - Apps de Falcon (API de apps nivel 4, compatible con F4HWN v7):
-  - **FKeys**: reasigna las teclas largas y F+ de la pantalla VFO. Elige un preset (FALCON, F4HWN o SONIC) o ajusta cada tecla tú mismo; los drivers CHIRP 4.0.0 editan la misma tabla de teclas.
+  - **FKeys**: reasigna las teclas largas y F+ de la pantalla VFO. Elige un preset (FALCON, F4HWN o SONIC) o ajusta cada tecla tú mismo; los drivers CHIRP 4.1.0 editan la misma tabla de teclas.
   - **FMessage**: mensajes de texto de 64 caracteres en FSK entre radios.
     - Los mensajes se guardan en la radio y se abren desde el VFO (atajo MESSAGES) o desde la app.
     - Llamada con una melodía que indica quién llama, y muestra las radios que tienen la app abierta (melodía e indicativo ajustados en FMessageOption).
     - Cada radio que ha confirmado la recepción del último mensaje se marca con un +.
-  - **POCSAG Scan**: mensajes de buscapersonas a 1200 / 512 baudios, hasta 512 caracteres, registro en el Historial.
   - **FCatch**: captura Close Call de señales VHF y UHF.
   - **FirstAid**, **FSurvival** y **FMorse**: para situaciones de emergencia.
   - **FGuide**: guía de teclas y atajos del firmware.
@@ -27,48 +28,46 @@ Firmware para UV-K1 / K5(v3), derivado de [Sonic](https://github.com/Robby69400/
 - Instalación en un solo archivo, multiboot con Sonic y F4HWN (apps compatibles) y dos ediciones: Falcon 4K (4096 canales) y Falcon 1K (1024 canales con sus propios ajustes).
 - El firmware Falcon está programado con Claude Code.
 
-**Guía de usuario (ES): [docs/Falcon_v4.0.0_User_Guide_ES.pdf](docs/Falcon_v4.0.0_User_Guide_ES.pdf)**. La guía de cada versión también se adjunta a las [Releases](../../releases).
+**Guía de usuario (ES): [docs/Falcon_v4.1.0_User_Guide_ES.pdf](docs/Falcon_v4.1.0_User_Guide_ES.pdf)**. La guía de cada versión también se adjunta a las [Releases](../../releases).
 
-**Compatibilidad (4.0.0):** la V4 cambia la organización de la memoria externa. En una misma radio, todos los Falcon instalados en multiboot deben pasar a la V4 a la vez; un Falcon 3.x en otro slot perdería sus módulos. Las apps POCSAG Scan, FCatch, FKeys y FMessage deben actualizarse con la V4. Los canales y ajustes se conservan; usa los drivers CHIRP 4.0.0.
+**Compatibilidad (4.0.0):** la V4 cambia la organización de la memoria externa. En una misma radio, todos los Falcon instalados en multiboot deben pasar a la V4 a la vez; un Falcon 3.x en otro slot perdería sus módulos. Las apps FCatch, FKeys y FMessage deben actualizarse con la V4. Los canales y ajustes se conservan; usa los drivers CHIRP 4.0.0.
 
 ## Capturas de pantalla
 
-Pantallas de Falcon 4.0.0, en orden:
+Pantallas de Falcon, en orden:
 
 <table>
-<tr><td align="center" width="33%"><img src="docs/screenshots/01-single-vfo-rx.png" alt="VFO simple, recepción"><br>1. VFO simple, recepción</td><td align="center" width="33%"><img src="docs/screenshots/02-dual-vfo-rx.png" alt="VFO doble, recepción"><br>2. VFO doble, recepción</td><td align="center" width="33%"><img src="docs/screenshots/03-dual-vfo-full-watch.png" alt="VFO doble, Full Watch"><br>3. VFO doble, Full Watch</td></tr>
-<tr><td align="center" width="33%"><img src="docs/screenshots/04-menu-g.png" alt="Menú G"><br>4. Menú G</td><td align="center" width="33%"><img src="docs/screenshots/05-menu-all.png" alt="Menú All"><br>5. Menú All</td><td align="center" width="33%"><img src="docs/screenshots/06-spectre-list.png" alt="Espectro, lista"><br>6. Espectro, lista</td></tr>
-<tr><td align="center" width="33%"><img src="docs/screenshots/07-sentinel-range.png" alt="Sentinel, rango"><br>7. Sentinel, rango</td><td align="center" width="33%"><img src="docs/screenshots/08-edit-channel-popup.png" alt="Edición de canal, ventana"><br>8. Edición de canal, ventana</td><td align="center" width="33%"><img src="docs/screenshots/09-edit-channel.png" alt="Edición de canal"><br>9. Edición de canal</td></tr>
-<tr><td align="center" width="33%"><img src="docs/screenshots/10-scanlist.png" alt="Listas de escaneo"><br>10. Listas de escaneo</td><td align="center" width="33%"><img src="docs/screenshots/11-scanlist-popup.png" alt="Lista de escaneo, ventana"><br>11. Lista de escaneo, ventana</td><td align="center" width="33%"><img src="docs/screenshots/12-scanlist-edit.png" alt="Lista de escaneo, edición"><br>12. Lista de escaneo, edición</td></tr>
-<tr><td align="center" width="33%"><img src="docs/screenshots/13-radio-fm.png" alt="Radio FM"><br>13. Radio FM</td><td align="center" width="33%"><img src="docs/screenshots/14-apps.png" alt="Apps"><br>14. Apps</td><td align="center" width="33%"><img src="docs/screenshots/15-fmessage.png" alt="FMessage"><br>15. FMessage</td></tr>
-<tr><td align="center" width="33%"><img src="docs/screenshots/16-fmessage-inbox.png" alt="FMessage, bandeja de entrada"><br>16. FMessage, bandeja de entrada</td><td align="center" width="33%"><img src="docs/screenshots/17-vfo-keys.png" alt="FKeys, teclas VFO"><br>17. FKeys, teclas VFO</td></tr>
+<tr><td align="center" width="33%"><img src="docs/screenshots/01-single-vfo-rx.png" alt="VFO simple, recepción"><br>1. VFO simple, recepción</td><td align="center" width="33%"><img src="docs/screenshots/02-single-scope-vfo.png" alt="Single Scope VFO"><br>2. Single Scope VFO</td><td align="center" width="33%"><img src="docs/screenshots/03-dual-vfo-rx.png" alt="VFO doble, recepción"><br>3. VFO doble, recepción</td></tr>
+<tr><td align="center" width="33%"><img src="docs/screenshots/04-dual-vfo-full-watch.png" alt="VFO doble, Full Watch"><br>4. VFO doble, Full Watch</td><td align="center" width="33%"><img src="docs/screenshots/05-menu-g.png" alt="Menú G"><br>5. Menú G</td><td align="center" width="33%"><img src="docs/screenshots/06-menu-all.png" alt="Menú All"><br>6. Menú All</td></tr>
+<tr><td align="center" width="33%"><img src="docs/screenshots/07-spectre-list.png" alt="Espectro, lista"><br>7. Espectro, lista</td><td align="center" width="33%"><img src="docs/screenshots/08-sentinel-range.png" alt="Sentinel, rango"><br>8. Sentinel, rango</td><td align="center" width="33%"><img src="docs/screenshots/09-edit-channel-popup.png" alt="Edición de canal, ventana"><br>9. Edición de canal, ventana</td></tr>
+<tr><td align="center" width="33%"><img src="docs/screenshots/10-edit-channel.png" alt="Edición de canal"><br>10. Edición de canal</td><td align="center" width="33%"><img src="docs/screenshots/11-scanlist.png" alt="Listas de escaneo"><br>11. Listas de escaneo</td><td align="center" width="33%"><img src="docs/screenshots/12-scanlist-popup.png" alt="Lista de escaneo, ventana"><br>12. Lista de escaneo, ventana</td></tr>
+<tr><td align="center" width="33%"><img src="docs/screenshots/13-scanlist-edit.png" alt="Lista de escaneo, edición"><br>13. Lista de escaneo, edición</td><td align="center" width="33%"><img src="docs/screenshots/14-radio-fm.png" alt="Radio FM"><br>14. Radio FM</td><td align="center" width="33%"><img src="docs/screenshots/15-apps.png" alt="Apps"><br>15. Apps</td></tr>
+<tr><td align="center" width="33%"><img src="docs/screenshots/16-fmessage.png" alt="FMessage"><br>16. FMessage</td><td align="center" width="33%"><img src="docs/screenshots/17-fmessage-inbox.png" alt="FMessage, bandeja de entrada"><br>17. FMessage, bandeja de entrada</td><td align="center" width="33%"><img src="docs/screenshots/18-vfo-keys.png" alt="FKeys, teclas VFO"><br>18. FKeys, teclas VFO</td></tr>
 </table>
 
 ## Contenido
 
-- `firmware/f4hwn.falcon-4k.v4.0.0.bin`: firmware e instalador automático todo en uno (4.0.0: SKIP MEM, SPECTRE VFO, reposo del procesador, API de apps nivel 4, página POCSAG, 30 listas; lista completa de cambios en la primera página de la guía). El nombre del archivo da «Falcon 4k» en la lista multiboot de UV Studio.
-- `firmware/f4hwn.falcon-1k.v4.0.0.bin`: Falcon 1K, la misma versión con 1024 canales guardados en los ajustes propios de su slot (formato F4HWN). En multiboot con Sonic 4K, cada uno conserva sus ajustes y sus canales. Falcon 4K comparte sus 4096 canales con Sonic 4K.
-- `Falcon apps/FGuide.app`: referencia de las teclas de Falcon en la radio (10 secciones, en inglés), versión 4.0.0 para Falcon 4.0.0.
+- `firmware/f4hwn.falcon-4k.v4.1.0.bin`: firmware e instalador automático todo en uno (4.1.0: decodificador POCSAG, SGL SCOPE, bandas preestablecidas, ChSort, SKIP MEM, reposo del procesador, API de apps nivel 4, 30 listas; lista completa de cambios en la primera página de la guía). El nombre del archivo da «Falcon 4k» en la lista multiboot de UV Studio.
+- `firmware/f4hwn.falcon-1k.v4.1.0.bin`: Falcon 1K, la misma versión con 1024 canales guardados en los ajustes propios de su slot (formato F4HWN). En multiboot con Sonic 4K, cada uno conserva sus ajustes y sus canales. Falcon 4K comparte sus 4096 canales con Sonic 4K.
+- `Falcon apps/FGuide.app`: referencia de las teclas de Falcon en la radio (10 secciones, en inglés), versión 4.1.0 para Falcon 4.1.0.
 - `Falcon apps/FSystemInfo.app`: información del sistema de Falcon (firmware, memoria, pila, batería, identidad).
 - `Falcon apps/FCatch.app`: captura Close Call de emisores cercanos, con tono, nombre del canal de memoria, elección VHF / UHF / VHF+UHF, bloqueo de frecuencias (SK2) e historial guardado de 17 entradas (Falcon 3.1.1 o posterior).
-- `Falcon apps/POCSAGScan.app`: POCSAG Scan 2.1F, mensajes de buscapersonas (1200 / 512 baudios) en la lista de memorias POCSAG, registro en el Historial (solo Falcon 4.0).
-- `Falcon apps/FKeys.app`: FKeys 4.0.0, reasigna las teclas largas y F+ de la pantalla VFO (preajustes FALCON, F4HWN, SONIC o personalizado).
+- `Falcon apps/FKeys.app`: FKeys 4.1.0, reasigna las teclas largas y F+ de la pantalla VFO (preajustes FALCON, F4HWN, SONIC o personalizado).
 - `Falcon apps/FirstAid.app`: primeros auxilios (ERC 2025) y metrónomo de RCP.
 - `Falcon apps/FSurvival.app`: consejos de supervivencia y baliza SOS con la linterna.
 - `Falcon apps/FMorse.app`: mensajes en Morse, con la linterna o por radio (antes Morse).
 - `Falcon apps/FSnake.app`: juego Snake (antes Snake F).
 - `Falcon apps/Translations`: FirstAid y FSurvival en francés (FR), español (ES) y polaco (PL).
-- `Falcon apps/FMessage.app` y `Falcon apps/FMessageOption.app`: mensajería entre radios (FMessage 3.0) y sus ajustes («FMessOption» en la lista de apps). Instalar ambas.
+- `Falcon apps/FMessage.app` y `Falcon apps/FMessageOption.app`: mensajería entre radios (FMessage 4.1.0) y sus ajustes («FMessOption» en la lista de apps). Instalar ambas.
 - `F4WHN apps`: las 46 apps oficiales de F4HWN disponibles (versión 6.3.0), opcionales.
-- `chirp/falcon4k.chirp.v4.0.0.py`: driver CHIRP de Falcon 4K, con los cuatro canales prioritarios, SetRxG y los atajos REVERSE FQ, MESSAGES, FMESSAGE y BAND SCAN, las 30 listas, los menús SCAN y DISPLAY y la tabla de teclas de FKeys.
-- `chirp/falcon1k.chirp.v4.0.0.py`: driver CHIRP de Falcon 1K (memorias 995 a 1024: las bandas). Solo acepta Falcon 1K 4.0; cada driver rechaza la otra edición.
+- `chirp/falcon4k.chirp.v4.1.0.py`: driver CHIRP de Falcon 4K, con los cuatro canales prioritarios, SetRxG y los atajos REVERSE FQ, MESSAGES, FMESSAGE y POCSAG, las bandas preestablecidas, las 30 listas, los menús SCAN y DISPLAY y la tabla de teclas de FKeys.
+- `chirp/falcon1k.chirp.v4.1.0.py`: driver CHIRP de Falcon 1K (memorias 995 a 1024: las bandas). Solo acepta Falcon 1K 4.1; cada driver rechaza la otra edición.
 - `sources/runtime`: código fuente completo del firmware, drivers y dependencias integradas.
 - `sources/installer`: código fuente del instalador temporal (reutiliza los drivers de `sources/runtime`).
 - `sources/fguide`, `sources/fsysteminfo`: código fuente de FGuide y FSystemInfo.
 - `sources/fcatch`: código fuente de FCatch (captura y tonos derivados de FSearch / GOGUFW Search, Apache-2.0).
 - `sources/firstaid`, `sources/fsurvival`, `sources/fmorse`, `sources/fsnake`: código fuente de FirstAid, FSurvival (con sus traducciones), FMorse y FSnake.
 - `sources/fmessage`: código fuente y pruebas de FMessage y FMessOption.
-- `sources/pocsagrx`: fuentes de POCSAG Scan (derivada de POCSAG RX de Armel F4HWN, Apache-2.0).
 - `sources/fkeys`: fuentes de FKeys.
 - `tools`, `validation/tests`, `Dockerfile`, `build-with-docker.sh`: compilación y pruebas.
 - `LICENSE`, `NOTICE`: licencias y atribuciones. El código de terceros conserva sus avisos.
@@ -81,7 +80,7 @@ Para conservar el firmware principal: arranca ese firmware, abre Firmware Slots 
 
 Para sustituir el firmware principal: usa Firmware Flash / DFU con el mismo BIN.
 
-En el primer arranque, deja que la pantalla de instalación «FALCON v4.0.0» y «Powering Up» termine su trabajo hasta el reinicio automático. No cortes la alimentación durante la instalación; si se interrumpe, se reanuda en el siguiente arranque, en el mismo slot. No hace falta pulsar «Instalar los assets».
+En el primer arranque, deja que la pantalla de instalación «FALCON v4.1.0» y «Powering Up» termine su trabajo hasta el reinicio automático. No cortes la alimentación durante la instalación; si se interrumpe, se reanuda en el siguiente arranque, en el mismo slot. No hace falta pulsar «Instalar los assets».
 
 Si la pantalla de instalación muestra `S 04 E 10`, la instalación se ha rechazado sin borrar nada: la zona de Falcon contiene apps escritas por otro firmware (slots de apps 69 a 98 de un futuro F4HWN). Pulsa PTT para restaurar el firmware principal.
 
@@ -107,7 +106,7 @@ Historial: la acción «HISTORY» (F1/F2 corto o largo, M largo) abre el histori
 
 Mensajes: `*` cambia entre la página HISTORY y la página MESSAGES (el escaneo y la recepción se detienen en MESSAGES). Cada mensaje recibido por FMessage se guarda allí automáticamente (memoria externa 0x012000, dos sectores de 4 KB, zona libre en F4HWN); los 32 últimos se listan como «01-AA: INICIO», del más reciente al más antiguo, con un número de llegada de 01 a 32 (no cambia tras un borrado y vuelve a 01 tras CLEAR ALL) y una línea de puntos entre dos sesiones de FMessage. `M` abre el mensaje, `6` lo borra (DELETE?), `6` largo lo borra todo (CLEAR ALL?). La acción «MESSAGES» (F1/F2, M largo) abre el historial directamente en esta página. Pantalla, lectura y borrado están en el módulo externo «messages». El registro RX/TX ya no existe.
 
-POCSAG: un segundo `*` abre la página POCSAG, que lee el registro escrito por POCSAG Scan (memoria externa 0x182000, 8 sectores, hasta 512 caracteres por mensaje, conservado tras apagar); mismas teclas que MESSAGES.
+POCSAG: un segundo `*` abre la página POCSAG, que lee el registro escrito por el decodificador POCSAG (memoria externa 0x182000, 8 sectores, hasta 230 caracteres por mensaje, conservado tras apagar); mismas teclas que MESSAGES.
 
 FMessage: la acción «FMESSAGE» (F1/F2, M largo) abre la app FMessage (atajo de app 15); doble pitido si no está instalada.
 
@@ -154,7 +153,6 @@ bash sources/fsysteminfo/sysinfo/build.sh
 bash sources/fmessage/fmessage/build.sh
 bash sources/fmessage/fmsgoption/build.sh
 bash sources/fkeys/keys/build.sh
-bash sources/pocsagrx/pocsagrx/make.sh
 ```
 
 ## Pruebas

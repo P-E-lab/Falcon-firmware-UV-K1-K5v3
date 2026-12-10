@@ -34,6 +34,11 @@ def gold(name):
   at=next(i for i,row in enumerate(rows) if name(row)==b'SetMet');rows.insert(at+1,b'PopTim\0'+bytes([h+5]))
   at=next(i for i,row in enumerate(rows) if name(row)==b'SetRxA')
   rows[at]=b'SetRxF\0'+rows[at][7:];rows.insert(at+1,b'SetRxA\0'+bytes([h+6]))
+  # 4.1.0: SSWBip after RxMode, the last id.
+  at=next(i for i,row in enumerate(rows) if name(row)==b'RxMode');rows.insert(at+1,b'SSWBip\0'+bytes([h+7]))
+  rows.insert(at+2,b'SSWRng\0'+bytes([h+8]))
+  # 4.1.0: ChSort after ChName, the last id.
+  at=next(i for i,row in enumerate(rows) if name(row)==b'ChName');rows.insert(at+1,b'ChSort\0'+bytes([h+9]))
   value=b''.join(rows)
  return value
 scratch=0x20005000

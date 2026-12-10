@@ -1,9 +1,10 @@
 /* Falcon installer: LZMA decoder, after the LZMA specification's reference
- * decoder (LzmaSpec, public domain), fixed to lc = 0, lp = 0, pb = 1. The
+ * decoder (LzmaSpec, public domain), fixed to lc = 0, lp = 1, pb = 1. The
  * output stops at s->total bytes; an end marker before it is an error. */
 #include "pack_lzma.h"
 
 #define PB_MASK ((1u << FP_LZMA_PB) - 1u)
+#define LP_MASK ((1u << FP_LZMA_LP) - 1u)
 
 static uint8_t next(fp_lzma *s)
 {
@@ -98,8 +99,9 @@ bool FP_Lzma(fp_lzma *s)
     while (pos < s->total && !s->failed) {
         const unsigned posState = pos & PB_MASK;
         if (!bit(s, &s->p.isMatch[state << FP_LZMA_PB | posState])) {
-            /* literal, coded against the byte rep0 + 1 back after a match */
-            uint16_t *lp = s->p.literal;
+            /* literal, coded against the byte rep0 + 1 back after a match;
+             * lc = 0: its table depends on the position's low bit only (lp = 1) */
+            uint16_t *lp = &s->p.literal[(pos & LP_MASK) * 0x300u];
             unsigned sym = 1;
             if (state >= 7) {
                 uint8_t mb;

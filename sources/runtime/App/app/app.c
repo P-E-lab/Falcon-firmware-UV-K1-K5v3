@@ -1,3 +1,4 @@
+#include "app/pager.h"
 #include "app/monitor.h"
 /* Copyright 2023 Dual Tachyon
  * https://github.com/DualTachyon
@@ -20,6 +21,7 @@
 #include <string.h>
 #include "app/action.h"
 #include "app/fkeys.h"
+#include "app/sscope.h"
 #include "app/app.h"
 #ifdef ENABLE_FLASHLIGHT
 #include "app/flashlight.h"
@@ -119,9 +121,11 @@ __attribute__((noinline)) void APP_FullWatchEarlyAdvance(void)
 {
     const uint32_t now = gGlobalSysTickCounter;
     const uint32_t elapsed = now - fullWatchRetuneTick;
+    // A POCSAG position (PAGER_Wanted: its modem set up) keeps its whole 200 ms visit, as in Dual: a
+    // page's preamble must find it there (app/pager.c).
     if (gEeprom.RX_MODE != RX_MODE_FULL || gDualVfoSchedule || gCurrentFunction != FUNCTION_FOREGROUND ||
         gRxReceptionMode != RX_MODE_NONE || g_SquelchLost || elapsed < FULL_WATCH_EARLY_10MS ||
-        elapsed >= FULL_WATCH_DWELL_10MS || now == fullWatchCheckTick)
+        elapsed >= FULL_WATCH_DWELL_10MS || now == fullWatchCheckTick || PAGER_Wanted())
         return;
     fullWatchCheckTick = now; // at most one reading per 10 ms tick
     if (BK4819_GetRSSI() + FULL_WATCH_QUIET_MARGIN < gRxVfo->SquelchOpenRSSIThresh) {
@@ -349,16 +353,18 @@ void APP_StartListening(FUNCTION_Type_t function)
     // clear the other vfo's rssi level (to hide the antenna symbol)
     gVFO_RSSI_bar_level[!vfo] = 0;
 
-    GPIO_EnableAudioPath();
+    GPIO_EnableAudioPath(); // a POCSAG channel heard too, as Ferrite's pager slot
     gEnableSpeaker = true;
 
-    if (gSetting_backlight_on_tx_rx & BACKLIGHT_ON_TR_RX) {
+    // A POCSAG scan's stop: lit by a page only (pager.c), not by its squelch opening
+    if ((gSetting_backlight_on_tx_rx & BACKLIGHT_ON_TR_RX) && !PAGER_HandedOff()) {
         BACKLIGHT_TurnOn();
     }
 
     BK4819_SetRxAudioGain(); // AF DAC Gain (after Gain-1 and Gain-2)
 
     RADIO_SetModulation(gRxVfo->Modulation); // no need, set it now
+    PAGER_Voiced(); // the pager's data set-up written again over it
 
     FUNCTION_Select(function);
     if (gEeprom.RX_MODE == RX_MODE_FULL && g_SquelchLost)
@@ -433,6 +439,7 @@ static void CheckRadioInterrupts(void)
         } interrupts;
 
         interrupts.__raw = BK4819_ReadRegister(BK4819_REG_02);
+        PAGER_Irq(interrupts.__raw); // POCSAG on the VFO: the modem's sync and end
 
 
         if (interrupts.cssTailFound)
@@ -763,7 +770,10 @@ void APP_Update(void)
 
 
     if (gSchedulePowerSave) {
-        if (gPttIsPressed || gKeyBeingHeld || gEeprom.BATTERY_SAVE == 0 || gCssBackgroundScan ||
+        // PAGER_Awake: a request latched while ML WATCH scanned (no pager then) must not put the
+        // receiver to sleep once the scan hands a POCSAG channel over: the wake's two dual-watch
+        // turns would leave the pager on the VFO's own memory
+        if (gPttIsPressed || gKeyBeingHeld || gEeprom.BATTERY_SAVE == 0 || gCssBackgroundScan || PAGER_Awake() ||
             !GUI_IsStandbyScreen()
 #ifdef ENABLE_FMRADIO
             || gFmRadioMode
@@ -1191,8 +1201,10 @@ void APP_TimeSlice10ms(void)
     if (gReducedService)
         return;
 
-    if (gCurrentFunction != FUNCTION_POWER_SAVE || !gRxIdleMode)
+    // Tuned on a scope point: the chip's interrupts are not the VFO's.
+    if ((gCurrentFunction != FUNCTION_POWER_SAVE || !gRxIdleMode) && !SSCOPE_Stepping())
         CheckRadioInterrupts();
+    PAGER_Tick();
 
     // Process a newly sampled VFO signal in this timeslice, using the existing
     // validation functions. Watch cadence and hardware squelch stay untouched.
@@ -1207,6 +1219,7 @@ void APP_TimeSlice10ms(void)
             HandleIncoming();
     }
     FalconTick();
+    SSCOPE_Tick(); // after the interrupts: what it latches off the VFO is dropped
 
     if (gCurrentFunction == FUNCTION_TRANSMIT) { // transmitting
 #if defined(ENABLE_AUDIO_BAR) && !defined(ENABLE_FEAT_F4HWN_AUDIO_SCOPE)
@@ -1276,16 +1289,24 @@ void APP_TimeSlice10ms(void)
 #ifdef ENABLE_FMRADIO
     FM_TimeSlice10ms();
 #endif
-    if (gEeprom.RX_MODE == RX_MODE_ML && gScreenToDisplay == DISPLAY_MAIN &&
+    if (gPttIsPressed)
+        gPocsagScanList = 0; // PTT during a page: the list POCSAG's scan not started again
+    if ((gEeprom.RX_MODE == RX_MODE_ML || gPocsagScanList) && gScreenToDisplay == DISPLAY_MAIN &&
         gCurrentFunction == FUNCTION_FOREGROUND && !gPttIsPressed && !GPIO_IsPttPressed() &&
         !gFlagPrepareTX && !gFlagReconfigureVfos && !gRequestSaveSettings && !gRequestSaveVFO &&
         gKeyReading0 == KEY_INVALID && gKeyReading1 == KEY_INVALID && !gWasFKeyPressed && !gInputBoxIndex &&
-        !INPUTBOX_FrequencyIsActive() && !SerialConfigInProgress()
+        !INPUTBOX_FrequencyIsActive() && !SerialConfigInProgress() && !PAGER_HandedOff()
 #ifdef ENABLE_FMRADIO
         && !gFmRadioMode
 #endif
-    )
-        APP_RunMLWatch();
+    ) {
+        const uint8_t list = gPocsagScanList;
+        gPocsagScanList = 0;
+        if (list)
+            APP_RunCurrentScanList(list); // the page received: the list POCSAG scanned again
+        else
+            APP_RunMLWatch();
+    }
 }
 
 void cancelUserInputModes(void)
@@ -1468,6 +1489,8 @@ static void SavePostponed(void)
 
 static void ProcessKey(KEY_Code_t Key, bool bKeyPressed, bool bKeyHeld)
 {
+    if (bKeyPressed && !bKeyHeld) // a key pressed during a page (not the long * that started the
+        gPocsagScanList = 0;      // scan, still read when it stops): the scan not started again
     if (Ptt2ProcessKey(&Key, bKeyPressed, bKeyHeld))
         return;
     if (Key == falconConsumed) {

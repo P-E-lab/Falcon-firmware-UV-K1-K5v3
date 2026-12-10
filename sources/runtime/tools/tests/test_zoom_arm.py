@@ -98,12 +98,3 @@ put8(addr('Spectrum_state'), Q['band'])
 put32(addr('lastReceivingFreq'), 11870000); put8(addr('sentinelView'), 1); key(Q['k4'])
 assert zoom() == 0
 print('PASS zoom: ±800/400/200/100/50 kHz around the last RX with 25/12.5/6.25/2.5/1 kHz in a loop, from the first level narrower than the scan; EXIT back to the scan; ZOOM popup on entry; EXIT leaves the zoom; 7 and 6 keep the real scan; none in Sentinel, in the list scan or without a reception in this session')
-# SPECTRE VFO: before any reception, key 4 zooms around the VFO frequency.
-put8(addr('sentinelView'), 0); put8(addr('zoomLevel'), 0); put8(addr('zoomRx'), 0)
-put8(addr('Spectrum_state'), Q['range']); put8(st, Q['s25'])
-put32(addr('RangeStart'), 14470000); put32(addr('RangeStop'), 14630000)
-put32(addr('SpectrumRangeStart'), 14470000); put32(addr('SpectrumRangeStop'), 14630000)
-put32(addr('zoomVfoFreq'), 14550000); popups.clear(); key(Q['k4'])
-assert zoom() >= 1 and sum(rng()) // 2 == 14550000 and rng()[1] - rng()[0] < 160000, (zoom(), rng())
-put32(addr('zoomVfoFreq'), 0)
-print('PASS SPECTRE VFO: before a reception, key 4 zooms around the VFO frequency')

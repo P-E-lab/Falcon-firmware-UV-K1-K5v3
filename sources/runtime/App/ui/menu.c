@@ -61,6 +61,7 @@ const t_menu_item MenuList[] FP_RESOURCE = {
     {"ChSave", MENU_MEM_CH},
     {"ChDele", MENU_DEL_CH},
     {"ChName", MENU_MEM_NAME},
+    {"ChSort", MENU_CH_SORT},
     {"PRICH1", MENU_PRICH1},
     {"PRICH2", MENU_PRICH2},
     {"PRICH3", MENU_PRICH3},
@@ -94,6 +95,8 @@ const t_menu_item MenuList[] FP_RESOURCE = {
     {"STE", MENU_STE},
     {"RP STE", MENU_RP_STE},
     {"RxMode", MENU_TDR},
+    {"SSWBip", MENU_SSWBIP},
+    {"SSWRng", MENU_SSWRNG},
     {"Sql", MENU_SQL},
     {"SQLSCN", MENU_SQLSCN},
     {"SQLHYS", MENU_SQLHYS},
@@ -145,7 +148,7 @@ static const uint8_t MenuCatIds[] = {
 #ifdef ENABLE_FEAT_F4HWN_NARROWER
     MENU_SET_NFM,
 #endif
-    MENU_SCR, MENU_COMPAND, MENU_AM, MENU_LIST_CH, MENU_MEM_CH, MENU_DEL_CH, MENU_MEM_NAME, 0xFF,
+    MENU_SCR, MENU_COMPAND, MENU_AM, MENU_LIST_CH, MENU_MEM_CH, MENU_DEL_CH, MENU_MEM_NAME, MENU_CH_SORT, 0xFF,
     MENU_PRICH1, MENU_PRICH2, MENU_PRICH3, MENU_PRICH4, MENU_SQLSCN, MENU_SQLHYS, MENU_NOILVOF, MENU_MAXRX, MENU_RXHOLD, MENU_SCANPS, 0xFF,
     MENU_F1SHRT, MENU_F1LONG, MENU_F2SHRT, MENU_F2LONG, MENU_MLONG, MENU_AUTOLK,
 #ifdef ENABLE_FEAT_F4HWN
@@ -176,7 +179,7 @@ static const uint8_t MenuCatIds[] = {
 #ifdef ENABLE_VOX
     MENU_VOX,
 #endif
-    MENU_TDR, 0xFF,
+    MENU_TDR, MENU_SSWBIP, MENU_SSWRNG, 0xFF,
     MENU_F_LOCK,
 #ifdef ENABLE_F_CAL_MENU
     MENU_F_CALI,
@@ -272,6 +275,7 @@ const char gSubMenu_W_N[][7] FP_RESOURCE = {"WIDE", "NARROW"};
 const char gSubMenu_LED[][9] FP_RESOURCE = {"ON", "SOS", "BEACON", "OFF"};
 
 const char gSubMenu_OFF_ON[][4] FP_RESOURCE = {"OFF", "ON"};
+const char gSubMenu_SSWRNG[][7] FP_RESOURCE = {"NORMAL", "NARROW"};
 
 const char gSubMenu_NA[4] = {"N/A"};
 
@@ -279,7 +283,7 @@ const char gSubMenu_PONMSG[][8] FP_RESOURCE = {"ON", "LOGO", "OFF"};
 const char gSubMenu_PONSCR[][15] FP_RESOURCE = {"NORMAL",   "SPECTRE LIST", "SPECTRE BAND", "SPECTRE RANGE",
                                                  "SENTINEL", "FM RADIO"};
 
-const char gSubMenu_RXMode[][11] FP_RESOURCE = {"SINGLE", "DUAL", "FULL WATCH", "ML WATCH"};
+const char gSubMenu_RXMode[][11] FP_RESOURCE = {"SINGLE", "SGL SCOPE", "DUAL", "FULL WATCH", "ML WATCH"};
 
 const char gSubMenu_TONE[][6] FP_RESOURCE = {"OFF", "1750"};
 
@@ -361,6 +365,7 @@ const t_sidefunction gSubMenu_SIDEFUNCTIONS[] = {
     {"HISTORY", ACTION_OPT_HISTORY},
 #ifdef ENABLE_FALCON_MESSAGES
     {"MESSAGES", ACTION_OPT_MESSAGES},
+    {"POCSAG", ACTION_OPT_POCSAG},
 #endif
 #ifdef ENABLE_FEAT_F4HWN_OVERLAY_APPS
     {"FMESSAGE", ACTION_OPT_FMESSAGE},
@@ -369,8 +374,6 @@ const t_sidefunction gSubMenu_SIDEFUNCTIONS[] = {
     {"VOX", ACTION_OPT_VOX},
 #endif
     {"REVERSE FQ", ACTION_OPT_REVERSE},
-    {"BAND SCAN", ACTION_OPT_BAND_SCAN},
-    {"SPECTRE\nVFO", ACTION_OPT_SPECTRE_VFO},
     {"VFO A/B", ACTION_OPT_VFO_AB}, // last: not offered to M Long
 };
 
@@ -721,6 +724,14 @@ void UI_DisplayMenu(void)
 
         case MENU_TDR:
             strcpy(String, gSubMenu_RXMode[gSubMenuSelection]);
+            break;
+
+        case MENU_SSWBIP:
+            strcpy(String, gSubMenu_OFF_ON[gSubMenuSelection]);
+            break;
+
+        case MENU_SSWRNG:
+            strcpy(String, gSubMenu_SSWRNG[gSubMenuSelection]);
             break;
 
         case MENU_TONE:

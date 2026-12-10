@@ -1,4 +1,4 @@
-# Falcon v4.0.0
+# Falcon v4.1.0
 
 [English](README.md) | [Français](README.fr.md) | [Español](README.es.md) | **Русский**
 
@@ -7,18 +7,19 @@
 - Falcon превращает UV-K1 / K5(v3) в быстрый и полнофункциональный сканер и приёмник с инструментами, чтобы находить, отслеживать и декодировать всё, что звучит в эфире. Всё остаётся удобным и понятным.
 - Каналы, списки и диапазоны можно создавать и редактировать прямо с клавиатуры.
 - Очень быстрый сканер: режим Normal проходит около 300 каналов в секунду, FastScan — около 500 каналов в секунду, так что вся память из сотен каналов пролетает за секунды.
-- Сканирование прямо из VFO: Long * сканирует список канала, F + * сканирует все каналы в FastScan, а когда A и B в режиме частоты, Long * сканирует диапазон между ними; ярлык BAND SCAN сканирует сохранённый диапазон, сохраняя экран VFO; ярлык SPECTRE VFO открывает Spectrum вокруг частоты VFO.
-- Full Watch следит за обоими VFO и до четырёх приоритетных каналов; Multilist Watch сканирует ваши списки памяти в фоне.
-- Spectrum и Sentinel сканируют списки, диапазоны (bands) или интервалы (ranges), с History до 200 обнаружений и чёрными списками; Spectrum добавляет waterfall (клавиша 8) и зум вокруг последнего приёма (клавиша 4).
+- Пять режимов приёма, переключаемых RXMOD: Single VFO / Single Scope Watch (SGL SCOPE) — один VFO со шкалой окружающих каналов в реальном времени, светодиод, подсветка и звуковой сигнал (по желанию) при сигнале рядом с вашей частотой / Dual VFO / Full Watch — оба VFO + до четырёх приоритетных каналов / Multilist Watch — списки памяти обоих VFO сканируются в фоне.
+- Сканирование прямо из VFO: Long * сканирует список канала, F + * сканирует все каналы в FastScan, а когда A и B в режиме частоты, Long * сканирует диапазон между ними.
+- Spectrum и Sentinel сканируют списки, диапазоны (bands) или интервалы (ranges), с History до 200 обнаружений и чёрными списками; Spectrum добавляет waterfall (клавиша 8) и зум вокруг последнего приёма (клавиша 4). Диапазоны можно объединять в четыре пресета: вызов клавишами 1 и 3, сохранение клавишей 7 (также настраиваются в CHIRP).
 - SKIP MEM (клавиша 7) скрывает частоты, уже записанные в память, в Spectrum и Sentinel, чтобы находить новые частоты.
+- Встроенный декодер POCSAG с автоматическим определением 512 / 1200 бод: до 25 частот пейджеров в списке памяти с именем POCSAG, прослушивание одной из них на VFO или сканирование списка долгим нажатием *. Сообщения до 230 символов, около 120 хранятся в History (450 по 40 символов), в том числе после выключения. Светодиод, звуковой сигнал и конверт при приёме, ярлык F1 / F2 / M Long к сообщениям POCSAG; работает в Single, Dual и Full Watch.
+- Пункт меню ChSort: перебор каналов VFO по спискам или по номеру CHIRP.
 - Понятные экраны и страница Keys Infos по F (#), которая показывает назначение каждой клавиши на текущем экране.
 - Приложения Falcon (API приложений уровня 4, совместимый с F4HWN v7):
-  - **FKeys**: переназначает долгие клавиши и F+ экрана VFO. Можно выбрать пресет (FALCON, F4HWN или SONIC) или настроить каждую клавишу самому; драйверы CHIRP 4.0.0 редактируют ту же таблицу клавиш.
+  - **FKeys**: переназначает долгие клавиши и F+ экрана VFO. Можно выбрать пресет (FALCON, F4HWN или SONIC) или настроить каждую клавишу самому; драйверы CHIRP 4.1.0 редактируют ту же таблицу клавиш.
   - **FMessage**: текстовые FSK-сообщения длиной 64 символа между радиостанциями.
     - Сообщения сохраняются в радиостанции и открываются из VFO (ярлык MESSAGES) или из приложения.
     - Вызов с мелодией, по которой понятно, кто вызывает, и список радиостанций с открытым приложением (мелодия и позывной задаются в FMessageOption).
     - Каждая радиостанция, подтвердившая последнее сообщение, отмечена знаком +.
-  - **POCSAG Scan**: сообщения пейджеров 1200 / 512 бод, до 512 символов, журнал в History.
   - **FCatch**: захват Close Call сигналов VHF и UHF.
   - **FirstAid**, **FSurvival** и **FMorse**: для чрезвычайных ситуаций.
   - **FGuide**: справочник клавиш и ярлыков прошивки.
@@ -27,48 +28,46 @@
 - Установка одним файлом, мультизагрузка с Sonic и F4HWN (с поддержкой приложений) и две редакции: Falcon 4K (4096 каналов) и Falcon 1K (1024 канала с собственными настройками).
 - Прошивка Falcon написана с помощью Claude Code.
 
-**Руководство пользователя (RU): [docs/Falcon_v4.0.0_User_Guide_RU.pdf](docs/Falcon_v4.0.0_User_Guide_RU.pdf)**. Руководство каждой версии также прикладывается к [Releases](../../releases).
+**Руководство пользователя (RU): [docs/Falcon_v4.1.0_User_Guide_RU.pdf](docs/Falcon_v4.1.0_User_Guide_RU.pdf)**. Руководство каждой версии также прикладывается к [Releases](../../releases).
 
-**Совместимость (4.0.0):** V4 меняет организацию внешней памяти. На одной радиостанции все Falcon, установленные в мультизагрузке, нужно переводить на V4 вместе; Falcon 3.x в другом слоте потеряет свои модули. Приложения POCSAG Scan, FCatch, FKeys и FMessage нужно обновить вместе с V4. Каналы и настройки сохраняются; используйте драйверы CHIRP 4.0.0.
+**Совместимость (4.0.0):** V4 меняет организацию внешней памяти. На одной радиостанции все Falcon, установленные в мультизагрузке, нужно переводить на V4 вместе; Falcon 3.x в другом слоте потеряет свои модули. Приложения FCatch, FKeys и FMessage нужно обновить вместе с V4. Каналы и настройки сохраняются; используйте драйверы CHIRP 4.0.0.
 
 ## Скриншоты
 
-Экраны Falcon 4.0.0 по порядку:
+Экраны Falcon по порядку:
 
 <table>
-<tr><td align="center" width="33%"><img src="docs/screenshots/01-single-vfo-rx.png" alt="Один VFO, приём"><br>1. Один VFO, приём</td><td align="center" width="33%"><img src="docs/screenshots/02-dual-vfo-rx.png" alt="Два VFO, приём"><br>2. Два VFO, приём</td><td align="center" width="33%"><img src="docs/screenshots/03-dual-vfo-full-watch.png" alt="Два VFO, Full Watch"><br>3. Два VFO, Full Watch</td></tr>
-<tr><td align="center" width="33%"><img src="docs/screenshots/04-menu-g.png" alt="Меню G"><br>4. Меню G</td><td align="center" width="33%"><img src="docs/screenshots/05-menu-all.png" alt="Меню All"><br>5. Меню All</td><td align="center" width="33%"><img src="docs/screenshots/06-spectre-list.png" alt="Спектр, список"><br>6. Спектр, список</td></tr>
-<tr><td align="center" width="33%"><img src="docs/screenshots/07-sentinel-range.png" alt="Sentinel, диапазон"><br>7. Sentinel, диапазон</td><td align="center" width="33%"><img src="docs/screenshots/08-edit-channel-popup.png" alt="Редактирование канала, окно"><br>8. Редактирование канала, окно</td><td align="center" width="33%"><img src="docs/screenshots/09-edit-channel.png" alt="Редактирование канала"><br>9. Редактирование канала</td></tr>
-<tr><td align="center" width="33%"><img src="docs/screenshots/10-scanlist.png" alt="Списки сканирования"><br>10. Списки сканирования</td><td align="center" width="33%"><img src="docs/screenshots/11-scanlist-popup.png" alt="Список сканирования, окно"><br>11. Список сканирования, окно</td><td align="center" width="33%"><img src="docs/screenshots/12-scanlist-edit.png" alt="Список сканирования, правка"><br>12. Список сканирования, правка</td></tr>
-<tr><td align="center" width="33%"><img src="docs/screenshots/13-radio-fm.png" alt="FM-радио"><br>13. FM-радио</td><td align="center" width="33%"><img src="docs/screenshots/14-apps.png" alt="Приложения"><br>14. Приложения</td><td align="center" width="33%"><img src="docs/screenshots/15-fmessage.png" alt="FMessage"><br>15. FMessage</td></tr>
-<tr><td align="center" width="33%"><img src="docs/screenshots/16-fmessage-inbox.png" alt="FMessage, входящие"><br>16. FMessage, входящие</td><td align="center" width="33%"><img src="docs/screenshots/17-vfo-keys.png" alt="FKeys, клавиши VFO"><br>17. FKeys, клавиши VFO</td></tr>
+<tr><td align="center" width="33%"><img src="docs/screenshots/01-single-vfo-rx.png" alt="Один VFO, приём"><br>1. Один VFO, приём</td><td align="center" width="33%"><img src="docs/screenshots/02-single-scope-vfo.png" alt="Single Scope VFO"><br>2. Single Scope VFO</td><td align="center" width="33%"><img src="docs/screenshots/03-dual-vfo-rx.png" alt="Два VFO, приём"><br>3. Два VFO, приём</td></tr>
+<tr><td align="center" width="33%"><img src="docs/screenshots/04-dual-vfo-full-watch.png" alt="Два VFO, Full Watch"><br>4. Два VFO, Full Watch</td><td align="center" width="33%"><img src="docs/screenshots/05-menu-g.png" alt="Меню G"><br>5. Меню G</td><td align="center" width="33%"><img src="docs/screenshots/06-menu-all.png" alt="Меню All"><br>6. Меню All</td></tr>
+<tr><td align="center" width="33%"><img src="docs/screenshots/07-spectre-list.png" alt="Спектр, список"><br>7. Спектр, список</td><td align="center" width="33%"><img src="docs/screenshots/08-sentinel-range.png" alt="Sentinel, диапазон"><br>8. Sentinel, диапазон</td><td align="center" width="33%"><img src="docs/screenshots/09-edit-channel-popup.png" alt="Редактирование канала, окно"><br>9. Редактирование канала, окно</td></tr>
+<tr><td align="center" width="33%"><img src="docs/screenshots/10-edit-channel.png" alt="Редактирование канала"><br>10. Редактирование канала</td><td align="center" width="33%"><img src="docs/screenshots/11-scanlist.png" alt="Списки сканирования"><br>11. Списки сканирования</td><td align="center" width="33%"><img src="docs/screenshots/12-scanlist-popup.png" alt="Список сканирования, окно"><br>12. Список сканирования, окно</td></tr>
+<tr><td align="center" width="33%"><img src="docs/screenshots/13-scanlist-edit.png" alt="Список сканирования, правка"><br>13. Список сканирования, правка</td><td align="center" width="33%"><img src="docs/screenshots/14-radio-fm.png" alt="FM-радио"><br>14. FM-радио</td><td align="center" width="33%"><img src="docs/screenshots/15-apps.png" alt="Приложения"><br>15. Приложения</td></tr>
+<tr><td align="center" width="33%"><img src="docs/screenshots/16-fmessage.png" alt="FMessage"><br>16. FMessage</td><td align="center" width="33%"><img src="docs/screenshots/17-fmessage-inbox.png" alt="FMessage, входящие"><br>17. FMessage, входящие</td><td align="center" width="33%"><img src="docs/screenshots/18-vfo-keys.png" alt="FKeys, клавиши VFO"><br>18. FKeys, клавиши VFO</td></tr>
 </table>
 
 ## Содержимое
 
-- `firmware/f4hwn.falcon-4k.v4.0.0.bin`: прошивка и автоматический установщик «всё в одном» (4.0.0: SKIP MEM, SPECTRE VFO, сон процессора, API приложений уровня 4, страница POCSAG, 30 списков; полный список изменений на первой странице руководства пользователя). Имя файла даёт «Falcon 4k» в списке мультизагрузки UV Studio.
-- `firmware/f4hwn.falcon-1k.v4.0.0.bin`: Falcon 1K, та же версия с 1024 каналами, хранящимися в настройках собственного слота (раскладка F4HWN). В мультизагрузке с Sonic 4K у каждой свои настройки и каналы. Falcon 4K делит свои 4096 каналов с Sonic 4K.
-- `Falcon apps/FGuide.app`: справочник клавиш Falcon на радиостанции (10 разделов, на английском), версия 4.0.0 для Falcon 4.0.0.
+- `firmware/f4hwn.falcon-4k.v4.1.0.bin`: прошивка и автоматический установщик «всё в одном» (4.1.0: декодер POCSAG, SGL SCOPE, пресеты диапазонов, ChSort, SKIP MEM, сон процессора, API приложений уровня 4, 30 списков; полный список изменений на первой странице руководства пользователя). Имя файла даёт «Falcon 4k» в списке мультизагрузки UV Studio.
+- `firmware/f4hwn.falcon-1k.v4.1.0.bin`: Falcon 1K, та же версия с 1024 каналами, хранящимися в настройках собственного слота (раскладка F4HWN). В мультизагрузке с Sonic 4K у каждой свои настройки и каналы. Falcon 4K делит свои 4096 каналов с Sonic 4K.
+- `Falcon apps/FGuide.app`: справочник клавиш Falcon на радиостанции (10 разделов, на английском), версия 4.1.0 для Falcon 4.1.0.
 - `Falcon apps/FSystemInfo.app`: системная информация Falcon (прошивка, память, стек, батарея, идентификация).
 - `Falcon apps/FCatch.app`: захват Close Call ближних передатчиков, с тоном, именем канала памяти, выбором VHF / UHF / VHF+UHF, блокировкой частоты (SK2) и сохраняемой историей на 17 записей (Falcon 3.1.1 или новее).
-- `Falcon apps/POCSAGScan.app`: POCSAG Scan 2.1F, сообщения пейджеров (1200 / 512 бод) по списку памяти POCSAG, журнал в History (только Falcon 4.0).
-- `Falcon apps/FKeys.app`: FKeys 4.0.0, переназначает долгие клавиши и F+ экрана VFO (предустановки FALCON, F4HWN, SONIC или свои).
+- `Falcon apps/FKeys.app`: FKeys 4.1.0, переназначает долгие клавиши и F+ экрана VFO (предустановки FALCON, F4HWN, SONIC или свои).
 - `Falcon apps/FirstAid.app`: шаги первой помощи (ERC 2025) и метроном СЛР.
 - `Falcon apps/FSurvival.app`: советы по выживанию и маячок SOS фонариком.
 - `Falcon apps/FMorse.app`: сообщения азбукой Морзе светом или по радио (ранее Morse).
 - `Falcon apps/FSnake.app`: игра «Змейка» (ранее Snake F).
 - `Falcon apps/Translations`: FirstAid и FSurvival на французском (FR), испанском (ES) и польском (PL).
-- `Falcon apps/FMessage.app` и `Falcon apps/FMessageOption.app`: обмен сообщениями между радиостанциями (FMessage 3.0) и его настройки («FMessOption» в списке приложений). Установите оба.
+- `Falcon apps/FMessage.app` и `Falcon apps/FMessageOption.app`: обмен сообщениями между радиостанциями (FMessage 4.1.0) и его настройки («FMessOption» в списке приложений). Установите оба.
 - `F4WHN apps`: 46 доступных официальных приложений F4HWN (версия 6.3.0), по желанию.
-- `chirp/falcon4k.chirp.v4.0.0.py`: драйвер CHIRP для Falcon 4K, с четырьмя приоритетными каналами, SetRxG и ярлыками REVERSE FQ, MESSAGES, FMESSAGE и BAND SCAN, 30 списками, меню SCAN и DISPLAY и таблицей клавиш FKeys.
-- `chirp/falcon1k.chirp.v4.0.0.py`: драйвер CHIRP для Falcon 1K (ячейки памяти 995–1024: диапазоны). Принимает только Falcon 1K 4.0; каждый драйвер отказывается работать с другой редакцией.
+- `chirp/falcon4k.chirp.v4.1.0.py`: драйвер CHIRP для Falcon 4K, с четырьмя приоритетными каналами, SetRxG и ярлыками REVERSE FQ, MESSAGES, FMESSAGE и POCSAG, пресетами диапазонов, 30 списками, меню SCAN и DISPLAY и таблицей клавиш FKeys.
+- `chirp/falcon1k.chirp.v4.1.0.py`: драйвер CHIRP для Falcon 1K (ячейки памяти 995–1024: диапазоны). Принимает только Falcon 1K 4.1; каждый драйвер отказывается работать с другой редакцией.
 - `sources/runtime`: полные исходники прошивки, драйверы и встроенные зависимости.
 - `sources/installer`: исходники временного установщика (он использует драйверы из `sources/runtime`).
 - `sources/fguide`, `sources/fsysteminfo`: исходники FGuide и FSystemInfo.
 - `sources/fcatch`: исходники FCatch (захват и тоны взяты из FSearch / GOGUFW Search, Apache-2.0).
 - `sources/firstaid`, `sources/fsurvival`, `sources/fmorse`, `sources/fsnake`: исходники FirstAid, FSurvival (с переводами), FMorse и FSnake.
 - `sources/fmessage`: исходники и тесты FMessage и FMessOption.
-- `sources/pocsagrx`: исходники POCSAG Scan (на основе POCSAG RX Armel F4HWN, Apache-2.0).
 - `sources/fkeys`: исходники FKeys.
 - `tools`, `validation/tests`, `Dockerfile`, `build-with-docker.sh`: сборка и тесты.
 - `LICENSE`, `NOTICE`: лицензии и указания авторства. Сторонние исходники сохраняют свои уведомления.
@@ -81,7 +80,7 @@
 
 Чтобы заменить основную прошивку: используйте Firmware Flash / DFU с тем же BIN.
 
-При первом запуске дайте экрану установки «FALCON v4.0.0» и «Powering Up» закончить работу до автоматического перезапуска. Не отключайте питание во время установки; прерванная установка продолжится при следующем запуске, в том же слоте. Нажимать «Install assets» не нужно.
+При первом запуске дайте экрану установки «FALCON v4.1.0» и «Powering Up» закончить работу до автоматического перезапуска. Не отключайте питание во время установки; прерванная установка продолжится при следующем запуске, в том же слоте. Нажимать «Install assets» не нужно.
 
 Если экран установки показывает `S 04 E 10`, установка отклонена без каких-либо стираний: область Falcon содержит приложения, записанные другой прошивкой (слоты приложений 69–98 будущей F4HWN). Нажмите PTT, чтобы восстановить основную прошивку.
 
@@ -107,7 +106,7 @@ History: действие «HISTORY» (F1/F2 короткое или долго�
 
 Сообщения: `*` переключает между страницей HISTORY и страницей MESSAGES (на MESSAGES сканирование и приём остановлены). Каждое сообщение, принятое FMessage, автоматически сохраняется там (внешняя память 0x012000, два сектора по 4 КБ, свободная область в F4HWN); 32 последних перечислены как «01-AA: START», новые сверху, с номером поступления от 01 до 32 (он не меняется после удаления и начинается снова с 01 после CLEAR ALL) и пунктирной линией между двумя сеансами FMessage. `M` открывает сообщение, `6` удаляет его (DELETE?), долгое `6` удаляет всё (CLEAR ALL?). Действие «MESSAGES» (F1/F2, M long) открывает историю сразу на этой странице. Экран, чтение и удаление находятся во внешнем модуле «messages». Журнала RX/TX больше нет.
 
-POCSAG: второе нажатие `*` открывает страницу POCSAG, которая читает журнал, записанный POCSAG Scan (внешняя память 0x182000, 8 секторов, до 512 символов на сообщение, сохраняется после выключения); клавиши те же, что в MESSAGES.
+POCSAG: второе нажатие `*` открывает страницу POCSAG, которая читает журнал, записанный декодером POCSAG (внешняя память 0x182000, 8 секторов, до 230 символов на страницу, сохраняется после выключения); те же клавиши, что в MESSAGES.
 
 FMessage: действие «FMESSAGE» (F1/F2, M long) открывает приложение FMessage (ярлык приложения 15); двойной сигнал, если оно не установлено.
 
@@ -154,7 +153,6 @@ bash sources/fsysteminfo/sysinfo/build.sh
 bash sources/fmessage/fmessage/build.sh
 bash sources/fmessage/fmsgoption/build.sh
 bash sources/fkeys/keys/build.sh
-bash sources/pocsagrx/pocsagrx/make.sh
 ```
 
 ## Тесты

@@ -241,7 +241,7 @@ static unsigned bkr(unsigned r) { return A->bk_read((uint8_t)r); }
 static void bkw(unsigned r, unsigned v) { A->bk_write((uint8_t)r, (uint16_t)v); }
 static void seq(unsigned off, unsigned len)
 {
-    uint16_t w[SEQ_RX_LEN / 2u];
+    uint16_t w[SEQ_MAX_LEN / 2u]; /* the longest sequence (3.1: SEQ_SETUP) */
     asset(off, w, len);
     for (unsigned i = 0; i < len / 2u; i += 2) {
         if (w[i] == SEQ_DELAY) A->delay_ms(w[i + 1]);

@@ -23,6 +23,11 @@ mem = 0x20005000
 def attr(ch, *a):
     u.mem_write(mem, struct.pack('<H', (lists.get(ch, 0) << 8) | 0)); ret(mem)
 stub('MR_GetChannelAttributes', attr)
+writes = []
+def wr(a, p, n, *_):
+    flash[a:a + n] = bytes(u.mem_read(p, n)); writes.append((a, n)); ret()
+stub('PY25Q16_WriteBuffer', wr)
+LM = 0x00A180  # the memory last used in each step, u16 each (0xFFFF: none)
 ee = addr('gEeprom')
 put8(ee + Q['tx'], 0)
 def screen(): return struct.unpack('<H', u.mem_read(ee + Q['scr'], 2))[0]
@@ -46,6 +51,23 @@ def none_mark(): return struct.unpack('<H', u.mem_read(addr('memoryNone'), 2))[0
 assert press('ACTION_ScanListUp', 12) == 13 and none_mark() == 14
 assert press('ACTION_ScanListUp', 13) == 14 and none_mark() == 0
 print('PASS scanlist cycle: lists, NONE, MONI, BAND, back to list 1; both ways; empty lists skipped')
+
+# Each step finds its memory again: left on 15 (list 1's second), list 1 comes back on 15, not 11.
+flash[LM:LM + 66] = b'\xff' * 66
+writes.clear()
+assert press('ACTION_ScanListUp', 15) == 10
+assert struct.unpack('<H', flash[LM:LM + 2])[0] == 15 and writes == [(LM, 2)], writes
+assert press('ACTION_ScanListDown', 10) == 15  # back on list 1: its memory 15
+assert struct.unpack('<H', flash[LM + 2:LM + 4])[0] == 10  # list 2 kept 10
+writes.clear()
+assert press('ACTION_ScanListUp', 15) == 10 and writes == []  # the same memory: no write
+assert press('ACTION_ScanListUp', 10) == 12  # list 25: none kept, its first
+lists[15] = 2  # 15 moved to list 2: list 1 from its first
+assert press('ACTION_ScanListDown', 10) == 11
+lists[15] = 1
+flash[LM:LM + 66] = b'\xff' * 66
+print('PASS each list found again on the memory last used there (kept in flash, written only when it '
+      'changes); a memory moved to another list: that list from its first')
 
 # The VFO screen: a list number at x 109, or NONE / MONI / BAND against the right edge.
 stub('UI_DrawScanListBubble', lambda *a: ret())

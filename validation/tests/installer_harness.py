@@ -125,7 +125,7 @@ def state(p, *_):
     data = bytearray(24)
     data[16] = sim['target'] or 0
     u.mem_write(p, bytes(data))
-    ret(2 if sim['target'] is None else 0)          # MB_MARK_MISSING / MB_MARK_VALID
+    ret(sim.get('mark') or (2 if sim['target'] is None else 0))  # MB_MARK_MISSING / MB_MARK_VALID
 
 
 def validate(slot, p, crc, *_):
@@ -137,6 +137,11 @@ def validate(slot, p, crc, *_):
     if ok and p:
         u.mem_write(p, bytes(h))
     ret(0 if ok else 1)
+
+
+def slot_info(slot, p, *_):
+    magic, version, flags = struct.unpack_from('<IHH', flash, SLOT_BASE + slot * SLOT_STRIDE)
+    ret(1 if magic != 0x31424d46 else 3 if flags != 1 else 0)  # MB_ERR_MAGIC / NOT_COMMITTED / MB_OK
 
 
 def restore(slot, *_):
@@ -166,6 +171,7 @@ stub('MB_ReadActiveState', state)
 stub('MB_InternalMatchesState', lambda *_: ret(int(sim['internal_matches'])))
 stub('MB_ValidateSlot', validate)
 stub('MB_RestoreSlot', restore)
+stub('MB_SlotInfo', slot_info)
 stub('MB_Crc32Bytes', lambda p, n, *_: ret(zlib.crc32(bytes(u.mem_read(p, n)))))
 
 

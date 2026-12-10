@@ -1,17 +1,19 @@
-"""Actual ARM: the Falcon messages (app/messages.c). FMessage's service writes
-80-byte records at 0x012000 in two alternating 4 KiB sectors without the
-sector cache; a session marker precedes the first message of an app session.
-The MESSAGES page lists the 32 newest messages, newest first, with a marker
-between two sessions, deletes one record by clearing a byte and clears both
-sectors."""
+"""Actual ARM: the Falcon messages (app/messages.c, 4.1.0). FMessage's
+service writes its messages to the POCSAG journal at 0x182000 (records of
+type 'M', payload: arrival number, sender, text; a session marker 's' before
+the first message since power-on) without the sector cache; 0x012000 is
+never touched. The MESSAGES page lists the 32 newest messages only (never a
+POCSAG page), newest first, with a marker between two sessions; delete
+clears one byte; CLEAR ALL deletes the messages and leaves the pages."""
 from harness import *
 
-BASE, SECTOR, SIZE, PER = 0x012000, 0x1000, 80, 51
+BASE, SECTOR, SECTORS = 0x182000, 0x1000, 8
+HDR, REC = 12, 8           # sector header, record header (payload at +8)
 erases, programs = [], []
 
 
 def program(a, p, n, *unused):
-    assert BASE <= a and a + n <= BASE + 2 * SECTOR, hex(a)
+    assert BASE <= a and a + n <= BASE + SECTORS * SECTOR, hex(a)
     data = u.mem_read(p, n)
     for i in range(n):
         flash[a + i] &= data[i]  # NOR programming only clears bits
@@ -21,6 +23,7 @@ def program(a, p, n, *unused):
 
 def erase(a, *unused):
     a -= a % SECTOR
+    assert BASE <= a < BASE + SECTORS * SECTOR, hex(a)
     erases.append(a)
     flash[a:a + SECTOR] = b'\xff' * SECTOR
     ret()
@@ -29,6 +32,7 @@ def erase(a, *unused):
 stub('PY25Q16_ProgramRaw', program)
 stub('PY25Q16_EraseRaw', erase)
 stub('PY25Q16_WriteBuffer', lambda *a: (_ for _ in ()).throw(AssertionError('no cached write')))
+OLD = bytes(flash[0x012000:0x014000])
 
 MSG = 0x20003800      # what FMessage hands over: callsign, 2 bytes, text
 ROWS = 0x20003900     # MSG_Row_t rows[7]
@@ -70,23 +74,51 @@ def fetch(first=0, count=7, selected=0xFFFF):
     return total, rows, ordinal, messages
 
 
-# A blank zone: the first session starts with its marker, then the messages.
-put8(addr('sessionPending'), 1)  # MSG_SessionStart, inlined into the app launch
+def records():
+    """The journal's records of sector 0, in order: (type, deleted, payload)."""
+    out, off = [], HDR
+    while True:
+        t, d, n = flash[BASE + off], flash[BASE + off + 1], struct.unpack_from('<H', flash, BASE + off + 2)[0]
+        if n == 0xFFFF:
+            return out
+        out.append((chr(t), d, bytes(flash[BASE + off + REC:BASE + off + REC + n])))
+        off += REC + n + 2
+
+
+def page(ric, text):  # a POCSAG page, as POCSAG Scan and the VFO write it
+    p = struct.pack('<IIIhHBBH', ric, 0, 17351250, -89, 0xFFFF, 3, 0, len(text)) + text.encode()
+    u.mem_write(0x20003C00, p)
+    return call('PLOG_Append', 0x20003C00, len(p), count=20000000)
+
+
+assert u.mem_read(addr('sessionPending'), 1)[0] == 1  # set from power-on: no app launch sets it
+# A blank journal: the first session starts with its marker, then the messages.
+put8(addr('sessionPending'), 1)  # as at power-on
 save('AA', 'HELLO')
 save('CD', 'RDV AU COL 14H ON SE RETROUVE AU PARKING DU HAUT, PRES DU REFUGE!')
-rec = flash[BASE:BASE + 3 * SIZE]
-assert rec[0] == ord('S') and rec[7] == 0xA5, rec[:8]
-assert rec[SIZE] == ord('M') and rec[SIZE + 4:SIZE + 7] == b'AA\x05' and rec[SIZE + 7] == 0xA5
-assert rec[2 * SIZE + 6] == 64 and bytes(rec[2 * SIZE + 8:2 * SIZE + 72]).startswith(b'RDV AU COL')
-assert struct.unpack_from('<H', rec, SIZE + 2)[0] == 1 and struct.unpack_from('<H', rec, 2 * SIZE + 2)[0] == 2
-assert not erases
+rec = records()
+assert [r[0] for r in rec] == ['s', 'M', 'M'], rec
+assert rec[1][2] == b'\x01AAHELLO' and rec[2][2][:3] == b'\x02CD' and len(rec[2][2]) == 3 + 64, rec
+assert not erases or erases == [BASE]  # the first sector started once
 total, rows, ordinal, messages = fetch(selected=1)
 assert rows == ['CD:RDV AU COL 14H', 'AA:HELLO'] and (total, ordinal, messages) == (2, 2, 2), rows
-assert numbers[-2:] == [2, 1] and flash[BASE + 72] == 0 and flash[BASE + SIZE + 72] == 1, numbers
-print('PASS records: marker, then messages, written outside the sector cache, commit byte last', flush=True)
+assert numbers[-2:] == [2, 1], numbers
+print('PASS records in the POCSAG journal: marker, then messages, outside the sector cache', flush=True)
+
+# POCSAG pages between them are never listed here, nor messages on the POCSAG page.
+p1 = page(1234567, 'ALERTE')
+total, rows, ordinal, messages = fetch()
+assert rows == ['CD:RDV AU COL 14H', 'AA:HELLO'], rows
+r = call('PLOG_Read', p1, 0x20003D00, 0)
+mk = call('PLOG_Prev', p1, count=20000000)  # the first page since power-on: its marker first
+assert call('PLOG_Read', mk, 0x20003D00, 0) == (1 << 32) - 1  # PLOG_SESSION
+cd = call('PLOG_Prev', mk, count=20000000)  # the message before them
+assert r == 20 + 6 and call('PLOG_Read', cd, 0x20003D00, 0) == (1 << 32) - 2  # PLOG_SKIP
+print('PASS a POCSAG page in the journal: not on the MESSAGES page; a message is no POCSAG page; the first '
+      'page since power-on preceded by its marker', flush=True)
 
 # A second session: a marker between the two sessions, never above the newest.
-put8(addr('sessionPending'), 1)  # MSG_SessionStart, inlined into the app launch
+put8(addr('sessionPending'), 1)  # as at power-on
 save('EF', 'SECOND SESSION')
 total, rows, ordinal, messages = fetch(selected=0)
 assert rows == ['EF:SECOND SESSION', '----', 'CD:RDV AU COL 14H', 'AA:HELLO'], rows
@@ -96,10 +128,12 @@ assert rows == ['CD:RDV AU COL 14H', 'AA:HELLO'] and ordinal == 3, rows
 print('PASS a dotted marker between two sessions; counter counts messages only', flush=True)
 
 # Delete: one byte cleared, no erase; a marker left alone is not shown.
+ef = call('PLOG_Prev', 0, count=20000000)
+erases.clear()
 assert call('APP_NativeBegin', 14)
-call('MSG_Delete', 4, count=20000000)  # EF: marker, AA, CD, marker, EF
+call('MSG_Delete', ef, count=20000000)
 call('APP_NativeEnd')
-assert flash[BASE + 4 * SIZE + 1] == 0 and not erases
+assert flash[ef + 1] == 0 and not erases
 total, rows, ordinal, messages = fetch()
 assert rows == ['CD:RDV AU COL 14H', 'AA:HELLO'] and messages == 2, rows
 save('XY', 'AFTER DELETE')  # the deleted EF keeps its number 3
@@ -107,12 +141,12 @@ numbers.clear()
 assert fetch()[1][0] == 'XY:AFTER DELETE' and numbers[0] == 4, numbers
 print('PASS delete clears one byte; an orphan marker is not listed', flush=True)
 
-# Many messages: the sectors alternate, the newest 32 are listed.
+# Many messages, pages among them: the newest 32 messages are listed.
 for i in range(120):
     if i % 10 == 0:
-        put8(addr('sessionPending'), 1)  # MSG_SessionStart, inlined into the app launch
+        put8(addr('sessionPending'), 1)  # as at power-on
+        page(5000 + i, 'PAGE %03u' % i)
     save('%02u' % (i % 100), 'MESSAGE %03u' % i)
-assert erases == [BASE + SECTOR, BASE], [hex(e) for e in erases]  # 137 records: A, B, A again
 total, rows, ordinal, messages = fetch(count=7, selected=0)
 assert messages == 32 and ordinal == 1, (messages, ordinal)
 for first in range(7, total, 7):  # the rows buffer holds seven rows
@@ -124,29 +158,23 @@ for first in range(0, total, 7):
     fetch(first=first, count=7)
 assert numbers == [(4 + i) % 32 + 1 for i in range(119, 87, -1)], numbers  # 01..32, then 01 again
 assert rows.count('----') == 3 and rows[0] != '----' and rows[-1] != '----', rows
-print('PASS the sectors alternate (one erase each 51 records); the 32 newest, newest first', flush=True)
+print('PASS the 32 newest messages, newest first, numbers 01..32 then 01 again, pages skipped', flush=True)
 
-# CLEAR ALL erases both sectors.
+# CLEAR ALL deletes the messages only: the POCSAG pages stay.
 assert call('APP_NativeBegin', 14)
 call('MSG_Clear', count=20000000)
 call('APP_NativeEnd')
-assert flash[BASE:BASE + 2 * SECTOR] == b'\xff' * 2 * SECTOR
 assert fetch() == (0, [], 0, 0)
+r = call('PLOG_Read', p1, 0x20003D00, 0)
+assert r == 26, r
 save('ZZ', 'FIRST AGAIN')
-numbers.clear()
-assert fetch()[1] == ['ZZ:FIRST AGAIN'] and numbers == [1], numbers  # numbering starts again
+assert fetch()[1] == ['ZZ:FIRST AGAIN']
 assert call('APP_NativeBegin', 14)
 call('MSG_Clear', count=20000000)
 call('APP_NativeEnd')
-print('PASS CLEAR ALL erases both sectors', flush=True)
-
-# Foreign data in the zone is erased before use.
-flash[BASE:BASE + 16] = b'NOT FALCON DATA!'
-erases.clear()
-put8(addr('sessionPending'), 1)  # MSG_SessionStart, inlined into the app launch
-save('GH', 'AFTER')
-assert erases and erases[0] == BASE and flash[BASE] == ord('S')
-print('PASS foreign data in the zone is erased before the first record', flush=True)
+print('PASS CLEAR ALL deletes the messages, the POCSAG pages stay', flush=True)
+assert bytes(flash[0x012000:0x014000]) == OLD
+print('PASS 0x012000 never touched', flush=True)
 
 # The MESSAGES page keys (HandleKeyMessages): M opens, 6 deletes and closes,
 # EXIT closes; CLEAR ALL? clears on M, cancels on EXIT.
@@ -154,6 +182,7 @@ KEY_6, KEY_MENU, KEY_UP, KEY_DOWN, KEY_EXIT = 6, 10, 11, 12, 13
 for f in ['ST7565_BlitStatusLine', 'ST7565_BlitFullScreen']:
     if f in sym or any(k.startswith(f + '.') for k in sym):
         stub(f, lambda *a: ret())
+save('GH', 'AFTER')
 save('IJ', 'ONE')
 save('KL', 'TWO')
 put8(addr('historyMessages'), 1)

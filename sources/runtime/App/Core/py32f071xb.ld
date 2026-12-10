@@ -227,6 +227,9 @@ SECTIONS
     .native_menuset { KEEP(*(.native_menuset)) KEEP(*(.native_menuset.const)) }
     .native_editkeys { KEEP(*(.native_editkeys)) KEEP(*(.native_editkeys.const)) }
     .native_messages { KEEP(*(.native_messages)) KEEP(*(.native_messages.const)) }
+    .native_scope { KEEP(*(.native_scope)) KEEP(*(.native_scope.const)) }
+    .native_spset { KEEP(*(.native_spset)) KEEP(*(.native_spset.const)) }
+    .native_misc { KEEP(*(.native_misc)) KEEP(*(.native_misc.const)) }
   } >RAM
   ASSERT(SIZEOF(.native_menu)<=0x1000,"menu module exceeds 4 KiB")
   ASSERT(SIZEOF(.native_editor)<=0x1000,"editor module exceeds 4 KiB")
@@ -242,6 +245,10 @@ SECTIONS
   ASSERT(SIZEOF(.native_menuset)<=0x1000,"menuset module exceeds 4 KiB")
   ASSERT(SIZEOF(.native_editkeys)<=0x1000,"editkeys module exceeds 4 KiB")
   ASSERT(SIZEOF(.native_messages)<=0x1000,"messages module exceeds 4 KiB")
+  ASSERT(SIZEOF(.native_scope)<=0x1000,"scope module exceeds 4 KiB")
+  ASSERT(SIZEOF(.native_spset)<=0x1000,"spset module exceeds 4 KiB")
+  ASSERT(SIZEOF(.native_misc)<=0x1000,"misc module exceeds 4 KiB")
+  ASSERT(!DEFINED(PAGER_RunNative) || __pager_scratch_end - __pager_scratch >= 720,"the POCSAG pager needs Spectre's 720-B band table")
   .fp_resources 0x91000000 : AT(0x91000000)
   { __fp_resources = .; KEEP(*(.fp_resources)) __fp_resources_end = .; }
   . = ORIGIN(RAM)+0x1280;
@@ -262,6 +269,15 @@ SECTIONS
        tables are rebuilt at every scan entry; allow the app stack to borrow
        them, preserving History, channel attributes, VFOs and USB/UART state. */
     __app_stack_floor = .;
+    /* Live state first (SSW scope, Full Watch priority VFOs); the disposable scan tables on
+       top, right under the resident stack: a deep stack spills on them, not on live state. */
+    KEEP(*(.app_scratch_low))
+    /* POCSAG on the VFO and in ML WATCH (app/pager.c) keeps its page in Spectre's band
+       table, which no VFO scan loads or reads; first, the farthest from the stack. */
+    __app_scratch_start = .;
+    __pager_scratch = .;
+    KEEP(*(.app_scratch_pager))
+    __pager_scratch_end = .;
     KEEP(*(.app_scratch))
     . = ALIGN(4);
     _ebss = .;         /* define a global symbol at bss end */

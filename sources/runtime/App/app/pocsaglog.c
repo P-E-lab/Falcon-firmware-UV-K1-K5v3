@@ -4,7 +4,8 @@
  * A sector starts with a 12-byte header: "PLG1", the sector's sequence
  * number (one more for each sector started), the sequence number its first
  * record takes. Records follow, each one
- *   0  type: 'P' a page, 'S' a session marker, 0xFF not complete
+ *   0  type: 'P' a page, 'S' its session marker (the first page since power-on),
+ *      'M' an FMessage message, 's' its session marker (the first since power-on); 0xFF not complete
  *   1  0xFF, 0x00 once deleted (a bit cleared: no erase)
  *   2  payload length, 16 bits, little endian (0xFFFF: free from here)
  *   4  record sequence number, 32 bits
@@ -94,6 +95,7 @@ static void Init(void)
     if (pl.sector != PLOG_NO_SEC)
         pl.end = Walk(pl.sector, &pl.last, &pl.rseq);
     pl.boot = pl.rseq;
+    pl.session = true; /* the first page since power-on is preceded by a marker */
 }
 
 static void StartSector(uint8_t sector)
@@ -106,10 +108,13 @@ static void StartSector(uint8_t sector)
     pl.last = 0;
 }
 
-static uint32_t Write(uint8_t type, const void *payload, unsigned len)
+/* A record: its payload is pre (npre bytes, the caller's header) then
+ * payload (len bytes), both written straight from the caller's memory. */
+static uint32_t Write(uint8_t type, const void *pre, unsigned npre, const void *payload, unsigned len)
 {
-    if (len > PLOG_MAX)
-        len = PLOG_MAX;
+    if (len > PLOG_MAX - npre)
+        len = PLOG_MAX - npre;
+    len += npre;
     const unsigned need = sizeof(PLOG_Head_t) + len + 2u;
     if (pl.sector == PLOG_NO_SEC)
         StartSector(0);
@@ -118,8 +123,10 @@ static uint32_t Write(uint8_t type, const void *payload, unsigned len)
     const uint32_t a = Base(pl.sector) + pl.end;
     const PLOG_Head_t h = {type, 0xFF, (uint16_t)len, pl.rseq};
     PY25Q16_ProgramRaw(a + 2u, &h.len, 6);
-    if (len)
-        PY25Q16_ProgramRaw(a + sizeof h, payload, len);
+    if (npre)
+        PY25Q16_ProgramRaw(a + sizeof h, pre, npre);
+    if (len > npre)
+        PY25Q16_ProgramRaw(a + sizeof h + npre, payload, len - npre);
     PY25Q16_ProgramRaw(a + sizeof h + len, &h.len, 2);
     PY25Q16_ProgramRaw(a, &h.type, 1);
     pl.last = pl.end;
@@ -130,22 +137,41 @@ static uint32_t Write(uint8_t type, const void *payload, unsigned len)
 
 /* ---- resident: written and read while POCSAG Scan runs ---- */
 
-void PLOG_SessionStart(void)
-{
-    pl.session = true;
-}
-
-/* App service: one page, its payload as POCSAG Scan builds it (PLOG_Page_t
- * then the text). The first page of an app session is preceded by a marker.
+/* App service and the VFO pager: one page, its payload as POCSAG Scan builds it
+ * (PLOG_Page_t then the text). The first page since power-on is preceded by a marker.
  * Blocks while a sector is erased, every 4 KiB of pages (up to ~0.3 s). */
 uint32_t PLOG_Append(const void *payload, unsigned len)
 {
     Init();
     if (pl.session) {
         pl.session = false;
-        Write('S', NULL, 0);
+        Write('S', NULL, 0, NULL, 0);
     }
-    return Write('P', payload, len);
+    return Write('P', NULL, 0, payload, len);
+}
+
+/* FMessage's message (messages.c): its session marker first if one is due. */
+uint32_t PLOG_AppendMessage(bool session, const void *pre, unsigned npre, const void *text, unsigned len)
+{
+    Init();
+    if (session)
+        Write('s', NULL, 0, NULL, 0);
+    return Write('M', pre, npre, text, len);
+}
+
+/* A record's type ('P', 'S', 'M', 's'), 0 once deleted or not complete, PLOG_FREE_TYPE where none is;
+ * its payload length in *len. */
+NATIVE_CODE(messages) uint8_t PLOG_Type(uint32_t address, uint16_t *len)
+{
+    PLOG_Head_t h;
+    if (address < PLOG_BASE || address >= Base(PLOG_SECTORS))
+        return PLOG_FREE_TYPE;
+    PY25Q16_ReadPhysical(address, &h, sizeof h);
+    if (h.len == PLOG_FREE)
+        return PLOG_FREE_TYPE;
+    if (len)
+        *len = h.len;
+    return h.type == 0xFFu || h.deleted != 0xFFu ? 0 : h.type;
 }
 
 int PLOG_Read(uint32_t address, void *buf, unsigned max)
@@ -225,13 +251,23 @@ NATIVE_CODE(messages) void PLOG_Delete(uint32_t address)
     PY25Q16_ProgramRaw(address + offsetof(PLOG_Head_t, deleted), &deleted, 1);
 }
 
-NATIVE_CODE(messages) void PLOG_Clear(void)
+/* Every record of one type deleted ('P' from the POCSAG page, 'M' from the
+ * MESSAGES page): the other page keeps its own. */
+NATIVE_CODE(messages) void PLOG_Clear(uint8_t type)
 {
     for (uint8_t i = 0; i < PLOG_SECTORS; i++) {
         PLOG_Sector_t s;
-        if (SectorHead(i, &s) || s.magic != 0xFFFFFFFFu)
-            PY25Q16_EraseRaw(Base(i));
+        if (!SectorHead(i, &s))
+            continue;
+        uint16_t off = PLOG_HDR;
+        while (off + sizeof(PLOG_Head_t) <= PLOG_SECTOR) {
+            PLOG_Head_t h;
+            PY25Q16_ReadPhysical(Base(i) + off, &h, sizeof h);
+            if (h.len == PLOG_FREE || off + sizeof h + h.len + 2u > PLOG_SECTOR)
+                break;
+            if (h.type == type && h.deleted == 0xFFu)
+                PLOG_Delete(Base(i) + off);
+            off += sizeof h + h.len + 2u;
+        }
     }
-    pl.sector = PLOG_NO_SEC;
-    pl.end = pl.last = 0;
 }

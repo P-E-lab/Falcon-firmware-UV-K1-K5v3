@@ -34,6 +34,7 @@
 #include "ui/helper.h"
 #include "ui/ui.h"
 #include "ui/status.h"
+#include "app/pager.h"
 #include "ui/main.h"
 #include "ui/menu.h"
 #include "font.h"
@@ -110,6 +111,7 @@ void UI_DisplayStatus()
     uint8_t POS_MOD = 1;            // DW, XB, MO (glyphs)
     const uint8_t POS_F = 57;       // Shared F/lock slot, four pixels farther from voltage
     const uint8_t POS_LOCK = POS_F; // Lock uses the same slot, clear of voltage.
+    const uint8_t POS_ENVELOPE = 65; // Unread POCSAG page, x = 65-71
 
 #ifdef ENABLE_FEAT_F4HWN_RX_TX_TIMER
     if (gSetting_set_tmr) {
@@ -127,13 +129,14 @@ void UI_DisplayStatus()
 
     if ((gScreenToDisplay == DISPLAY_MAIN || gScreenToDisplay == DISPLAY_CHANNEL) &&
         !(gSetting_set_tmr && (gCurrentFunction == FUNCTION_TRANSMIT || FUNCTION_IsRx()))) {
-        const char *watch = gEeprom.RX_MODE == RX_MODE_SIMPLE ? "SW" : "DW";
+        const char *watch = gEeprom.RX_MODE != RX_MODE_SIMPLE ? "DW" : gSingleScope ? "SSW" : "SW";
         if (gEeprom.RX_MODE == RX_MODE_FULL)
             watch = "FW";
         if (gEeprom.RX_MODE == RX_MODE_ML)
             watch = "MW";
         Status_DrawTinyText(3, 1, watch);
-        POS_MOD = 18;
+        POS_MOD = watch[2] ? 24 : 18; // 6 px a character
+
     }
 
     // Falcon mode indicator in the former flashlight slot.
@@ -184,13 +187,22 @@ void UI_DisplayStatus()
         gStatusLine[POS_LOCK + 6] = 0x7C;
     }
 
-    if (gSetting_battery_text == 1) {
+    // POCSAG on the VFO: a page not seen yet, the envelope drawn as the lock (light in the bar),
+    // its flap dark, after the F/lock slot.
+    if (gPagerUnread) {
+        static const uint8_t envelope[7] = {0x3E, 0x3A, 0x36, 0x2E, 0x36, 0x3A, 0x3E};
+        for (unsigned i = 0; i < sizeof envelope; ++i)
+            gStatusLine[POS_ENVELOPE + i] |= envelope[i];
+    }
+
+    const uint8_t batteryText = gSetting_battery_text;
+    if (batteryText == 1) {
         UI_FormatVoltage(str, gBatteryVoltageAverage);
         Status_DrawTinyText((uint8_t)(127 - (strlen(str) * 6) + 1), 1, str);
-    } else if (gSetting_battery_text == 2) {
+    } else if (batteryText == 2) {
         sprintf(str, "%u%%", BATTERY_VoltsToPercent(gBatteryVoltageAverage));
         Status_DrawTinyText((uint8_t)(127 - (strlen(str) * 6) + 1), 1, str);
-    } else if (gSetting_battery_text == 3) {
+    } else if (batteryText == 3) {
         char percent[5];
         UI_FormatVoltage(str, gBatteryVoltageAverage);
         sprintf(percent, "%u%%", BATTERY_VoltsToPercent(gBatteryVoltageAverage));
@@ -200,7 +212,8 @@ void UI_DisplayStatus()
          * as the Dual-VFO parameter labels. */
         const uint8_t percentPos = (uint8_t)(127 - (strlen(percent) * 6));
         const uint8_t voltagePos = (uint8_t)(percentPos - 5 - (strlen(str) * 6));
-        Status_DrawTinyText(voltagePos, 1, str);
+        if (!gPagerUnread || voltagePos > POS_ENVELOPE + 7) // at 100 % the voltage gives way to the envelope
+            Status_DrawTinyText(voltagePos, 1, str);
 
         /* Keep the % at the same right-hand position, while leaving one
          * additional pixel between the last percentage digit and the %. */

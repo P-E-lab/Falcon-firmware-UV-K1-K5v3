@@ -2,7 +2,7 @@
 # Build FMessage.app (needs arm-none-eabi-gcc and python3).
 set -euo pipefail
 cd "$(dirname "$0")"
-APP_NAME="FMessage"; APP_VER="3.0"; APP_VMA=0x20000280
+APP_NAME="FMessage"; APP_VER="4.1.0"; APP_VMA=0x20000280
 CFLAGS="-mcpu=cortex-m0plus -mthumb -Os -std=gnu11 -ffreestanding -fno-builtin -fno-common \
   -fomit-frame-pointer -fno-jump-tables -fno-inline-small-functions -fno-move-loop-invariants -fno-tree-slsr -fno-tree-dominator-opts -fno-strict-aliasing -fno-tree-forwprop -fno-tree-sink -fno-code-hoisting -fno-tree-loop-im -fno-cse-follow-jumps -ffunction-sections -fdata-sections -Wall -Wextra"
 LDFLAGS="-nostdlib -nostartfiles -T app.ld -Wl,--defsym,APP_VMA=${APP_VMA} -Wl,--gc-sections \

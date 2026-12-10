@@ -141,7 +141,10 @@ static const uint8_t menuLimits[MENU_LAST_ID + 1] = {
     [MENU_AUTOLK] = 41,
     [MENU_TOT] = 180,
     [MENU_TDR] = ARRAY_SIZE(gSubMenu_RXMode),
+    [MENU_SSWBIP] = ARRAY_SIZE(gSubMenu_OFF_ON),
+    [MENU_SSWRNG] = ARRAY_SIZE(gSubMenu_SSWRNG),
     [MENU_METER_STYLE] = 2,
+    [MENU_CH_SORT] = 2,
     [MENU_SET_VOLUME] = 64,
     [MENU_TXP] = OUTPUT_POWER_LEN,
     [MENU_TONE] = ARRAY_SIZE(gSubMenu_TONE),
@@ -278,7 +281,16 @@ static NATIVE_CODE(menuset) void MenuAcceptSettingNative(void)
             break;
 
         case MENU_TDR:
-            ACTION_SetRxMode(gSubMenuSelection);
+            // Menu order SINGLE, SGL SCOPE, DUAL, FULL WATCH, ML WATCH
+            ACTION_SetRxMode(gSubMenuSelection == 1 ? RX_MODE_SCOPE : gSubMenuSelection - (gSubMenuSelection > 1));
+            break;
+
+        case MENU_SSWBIP:
+            gSswBip = gSubMenuSelection != 0;
+            break;
+
+        case MENU_SSWRNG:
+            gSswNarrow = gSubMenuSelection != 0;
             break;
 
         case MENU_TONE:
@@ -673,7 +685,15 @@ static NATIVE_CODE(menuset) void MenuShowCurrentSettingNative(void)
 
 
         case MENU_TDR:
-            gSubMenuSelection = gEeprom.RX_MODE;
+            gSubMenuSelection = gSingleScope ? 1 : gEeprom.RX_MODE + (gEeprom.RX_MODE != RX_MODE_SIMPLE);
+            break;
+
+        case MENU_SSWBIP:
+            gSubMenuSelection = gSswBip;
+            break;
+
+        case MENU_SSWRNG:
+            gSubMenuSelection = gSswNarrow;
             break;
 
         case MENU_TONE:

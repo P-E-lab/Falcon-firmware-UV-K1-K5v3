@@ -111,9 +111,12 @@ enum {
     MENU_RXHOLD,  // VFO scans: wait after a reception
     MENU_SCANPS,  // VFO scans: power save between passes
     MENU_POPTIM,  // popup duration, Spectre, Sentinel and VFO scans
-    MENU_SET_AUDA // AM audio profile (MENU_SET_AUD is the FM one)
+    MENU_SET_AUDA, // AM audio profile (MENU_SET_AUD is the FM one)
+    MENU_SSWBIP,   // SGL SCOPE: a beep when a signal appears in the scope off the VFO (4.1.0)
+    MENU_SSWRNG,   // SGL SCOPE: the scope's range, NORMAL 15 or NARROW 8 channels each side (4.1.0)
+    MENU_CH_SORT   // MR arrow order: by list or by number (4.1.0)
 };
-#define MENU_LAST_ID MENU_SET_AUDA
+#define MENU_LAST_ID MENU_CH_SORT
 
 static inline uint8_t MENU_PriorityIndex(uint8_t id)
 {
@@ -150,6 +153,7 @@ extern const char gSubMenu_LED[4][9];
 extern const char gSubMenu_SFT_D[3][4];
 extern const char gSubMenu_W_N[2][7];
 extern const char gSubMenu_OFF_ON[2][4];
+extern const char gSubMenu_SSWRNG[2][7];
 extern const char gSubMenu_NA[4];
 extern const char gSubMenu_TOT[11][7];
 
@@ -168,7 +172,7 @@ extern const char gSubMenu_PONMSG[3][8];
 extern const char gSubMenu_PONSCR[POWER_ON_SCREEN_COUNT][15];
 extern const char gSubMenu_ROGER[6][9];
 extern const char gSubMenu_AUTO_ROGER[7][6];
-extern const char gSubMenu_RXMode[4][11];
+extern const char gSubMenu_RXMode[5][11];
 extern const char gSubMenu_TONE[2][6];
 extern const char gSubMenu_RESET[2][5];
 extern const char gSubMenu_F_LOCK[F_LOCK_LEN][16];

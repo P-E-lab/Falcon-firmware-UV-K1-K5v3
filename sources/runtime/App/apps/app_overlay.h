@@ -201,8 +201,11 @@ void APP_NotifySlotChanged(void);
 #define NATIVE_MENUSET      12 /* menu setting accept / display   */
 #define NATIVE_EDITKEYS     13 /* channel and list editor keys    */
 #define NATIVE_MESSAGES     14 /* MESSAGES page (Falcon messages) */
-#define NATIVE_COUNT        14u
-#define NATIVE_CODE(module) __attribute__((section(".native_" #module), noinline, noclone, used))
+#define NATIVE_SCOPE        15 /* SGL SCOPE (SSW)                 */
+#define NATIVE_SPSET        16
+#define NATIVE_MISC         17
+#define NATIVE_COUNT        17u
+#define NATIVE_CODE(module) __attribute__((section(".native_" #module), noinline, noclone, used, long_call))
 #define NATIVE_DATA(module) __attribute__((section(".native_" #module ".const"), used))
 bool APP_OverlayBusy(void);
 void APP_InvalidateNative(void);
@@ -214,6 +217,9 @@ void APP_NativeEnd(void);
 
 #define APP_USER_SLOT_COUNT APP_SLOT_COUNT
 bool APP_AfCaptureYieldAdc(void);
+/* RX audio on PA4 (API level 3): the VFO pager opens it too */
+void app_af_capture_open(void);
+void app_af_capture_close(void);
 void APP_AfCaptureResumeAdc(void);
 bool APP_WaitKeyRelease(void);
 extern bool gAppVfoExit;

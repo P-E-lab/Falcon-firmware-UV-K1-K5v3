@@ -24,6 +24,7 @@
 #include "app/monitor.h"
 #include "app/spectrum.h"
 #include "apps/app_overlay.h"
+#include "driver/py25q16.h"
 #include "driver/system.h"
 
 #ifdef ENABLE_FLASHLIGHT
@@ -43,6 +44,7 @@
 #include "misc.h"
 #include "radio.h"
 #include "settings.h"
+#include "app/sscope.h"
 #include "ui/inputbox.h"
 #include "ui/ui.h"
 static void ACTION_1750(void);
@@ -108,16 +110,18 @@ void (*action_opt_table[])(void) = {
     [ACTION_OPT_REVERSE] = &ACTION_Reverse,
 #ifdef ENABLE_FALCON_MESSAGES
     [ACTION_OPT_MESSAGES] = &APP_RunMessages,
+    [ACTION_OPT_POCSAG] = &APP_RunPocsag,
 #else
     [ACTION_OPT_MESSAGES] = &FUNCTION_NOP,
+    [ACTION_OPT_POCSAG] = &FUNCTION_NOP,
 #endif
 #ifdef ENABLE_FEAT_F4HWN_OVERLAY_APPS
     [ACTION_OPT_FMESSAGE] = &ACTION_FMessage,
 #else
     [ACTION_OPT_FMESSAGE] = &FUNCTION_NOP,
 #endif
-    [ACTION_OPT_BAND_SCAN] = &APP_RunBandScan,
-    [ACTION_OPT_SPECTRE_VFO] = &APP_RunSpectreVfo,
+    [30] = &FUNCTION_NOP,
+    [31] = &FUNCTION_NOP,
 };
 
 static_assert(ARRAY_SIZE(action_opt_table) == ACTION_OPT_LEN);
@@ -130,8 +134,10 @@ void ACTION_SetRxMode(uint8_t mode)
     APP_MLWatchStop();
     if (gCurrentFunction == FUNCTION_RECEIVE || gCurrentFunction == FUNCTION_INCOMING)
         FUNCTION_Select(FUNCTION_FOREGROUND);
-    if (mode >= RX_MODE_FULL)
+    if (mode == RX_MODE_FULL || mode == RX_MODE_ML)
         APP_FalconDisable();
+    gSingleScope = mode == RX_MODE_SCOPE;
+    SSCOPE_Reset();
     gEeprom.RX_MODE = mode <= RX_MODE_ML ? mode : RX_MODE_SIMPLE;
     RADIO_SelectVfos();
     gRxVfoIsActive = false;
@@ -165,7 +171,10 @@ void ACTION_SingleDuo(void)
         return;
     if (INPUTBOX_FrequencyIsActive() || gInputBoxIndex)
         return;
+    // SINGLE -> SGL SCOPE -> DUAL -> FULL WATCH -> ML WATCH
     uint8_t next = (gEeprom.RX_MODE + 1u) % 4u;
+    if (gEeprom.RX_MODE == RX_MODE_SIMPLE && !gSingleScope)
+        next = RX_MODE_SCOPE;
     if (next == RX_MODE_FULL) {
         uint8_t count;
         APP_GetFullWatchBackgroundVfos(&count);
@@ -191,7 +200,20 @@ static uint8_t ScanListRank(uint16_t channel, uint8_t list)
         return MR_CHANNELS_LIST + 1;
     return list <= MR_CHANNELS_LIST ? list : 0;
 }
-static void ACTION_ChangeScanList(int8_t direction)
+// The memory last used in each step of the cycle (u16 each, 0xFFFF: none, the step's first memory),
+// in the config's free room after CHIRP's blocks (upload to 0x00A174, FM channels from 0x00A300),
+// erased by a factory reset. Read in the module; written once it is unloaded (the flash write uses
+// its RAM).
+#define LIST_MEMORY 0x00A180u
+static uint8_t listMemoryRank; // the step to write (0: none) and its memory
+static uint16_t listMemoryChannel;
+NATIVE_CODE(misc) static uint16_t ListMemory(uint8_t rank)
+{
+    uint16_t channel;
+    PY25Q16_ReadBuffer(LIST_MEMORY + 2u * (rank - 1u), &channel, sizeof channel);
+    return channel;
+}
+NATIVE_CODE(misc) static void ACTION_ChangeScanList_N(int8_t direction)
 {
     const uint8_t vfo = gEeprom.TX_VFO & 1u;
     const uint16_t currentChannel = gEeprom.ScreenChannel[vfo];
@@ -201,6 +223,10 @@ static void ACTION_ChangeScanList(int8_t direction)
     // memories (list 51, MONI) and the band memories (BAND), back to list 1.
     const ChannelAttributes_t *current = MR_GetChannelAttributes(currentChannel);
     uint8_t origin = current ? ScanListRank(currentChannel, current->scanlist) : 0;
+    if (origin && ListMemory(origin) != currentChannel) { // the memory left, found again on return
+        listMemoryRank = origin;
+        listMemoryChannel = currentChannel;
+    }
     if (!origin)
         origin = direction > 0 ? SCANLIST_CYCLE : 1;
     uint8_t best = SCANLIST_CYCLE + 1;
@@ -224,6 +250,12 @@ static void ACTION_ChangeScanList(int8_t direction)
     }
     if (next == UINT16_MAX)
         return;
+    const uint16_t last = ListMemory(rankNext); // the memory last used there, if still in that step
+    if (IS_MR_CHANNEL(last) && RADIO_CheckValidChannel(last, false, 0)) {
+        const ChannelAttributes_t *att = MR_GetChannelAttributes(last);
+        if (att && ScanListRank(last, att->scanlist) == rankNext)
+            next = last;
+    }
     // The arrows go on from the step reached (NONE or the memory's list).
     MAIN_SetMemoryStep(next, rankNext == MR_CHANNELS_LIST + 1);
     gEeprom.MrChannel[vfo] = next;
@@ -231,6 +263,17 @@ static void ACTION_ChangeScanList(int8_t direction)
     gRequestSaveVFO = true;
     gVfoConfigureMode = VFO_CONFIGURE_RELOAD;
     gRequestDisplayScreen = DISPLAY_MAIN;
+}
+static void ACTION_ChangeScanList(int8_t direction)
+{
+    if (APP_NativeBegin(NATIVE_MISC)) {
+        ACTION_ChangeScanList_N(direction);
+        APP_NativeEnd();
+    }
+    if (listMemoryRank) {
+        PY25Q16_WriteBuffer(LIST_MEMORY + 2u * (listMemoryRank - 1u), &listMemoryChannel, 2, false);
+        listMemoryRank = 0;
+    }
 }
 
 void ACTION_ScanListUp(void)

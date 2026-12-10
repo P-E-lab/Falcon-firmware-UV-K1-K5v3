@@ -68,7 +68,7 @@ void FUNCTION_Init(void)
     gFoundCDCSSCountdown_10ms = 0;
     gEndOfRxDetectedMaybe = false;
 
-    gCurrentCodeType = (gRxVfo->Modulation != MODULATION_FM) ? CODE_TYPE_OFF : gRxVfo->pRX->CodeType;
+    gCurrentCodeType = RADIO_RxCodeType(gRxVfo); // none on AM nor on a POCSAG channel
 
 #ifdef ENABLE_VOX
     g_VOX_Lost = false;

@@ -1,4 +1,4 @@
-/* Falcon installer: LZMA decoder (raw LZMA1 stream, lc = 0, lp = 0, pb = 1,
+/* Falcon installer: LZMA decoder (raw LZMA1 stream, lc = 0, lp = 1, pb = 1,
  * as tools/build_payload.py writes it). Like the inflater it replaces, it has
  * no window of its own: matches are copied by the caller from what it already
  * wrote (external NOR), and the byte a literal after a match is coded against
@@ -9,7 +9,7 @@
 #include <stdint.h>
 
 #define FP_LZMA_LC 0
-#define FP_LZMA_LP 0
+#define FP_LZMA_LP 1
 #define FP_LZMA_PB 1
 
 typedef struct {
@@ -17,7 +17,7 @@ typedef struct {
     uint16_t isRep0Long[12 << FP_LZMA_PB];
     uint16_t posSlot[4][64], posSpecial[115], align[16];
     uint16_t len[2][2 + (2 << FP_LZMA_PB) * 8 + 256]; /* match, rep: choice, choice 2, low, mid, high */
-    uint16_t literal[0x300];
+    uint16_t literal[0x300 << FP_LZMA_LP]; /* lc = 0: one table per position (pos & 1) */
 } fp_lzma_probs;
 
 typedef struct {

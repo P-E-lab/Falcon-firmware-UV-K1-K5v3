@@ -132,6 +132,7 @@ void RADIO_ConfigureSquelchAndOutputPower(VFO_Info_t *pInfo);
 void RADIO_ApplyOffset(VFO_Info_t *pInfo);
 void RADIO_SelectVfos(void);
 void RADIO_SetupRegisters(bool switchToForeground);
+uint8_t RADIO_RxCodeType(const VFO_Info_t *v); /* the receive sub-tone: none on AM nor on a POCSAG channel */
 void RADIO_SetTxParameters(void);
 void RADIO_SetupAGC(bool listeningAM, bool disable);
 void RADIO_SetModulation(ModulationMode_t modulation);

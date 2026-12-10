@@ -14,6 +14,7 @@
  *     limitations under the License.
  */
 
+#include "app/pager.h"
 #include "scheduler.h"
 #ifdef ENABLE_FMRADIO
 #include "app/fm.h"
@@ -113,7 +114,7 @@ void SysTick_Handler(void)
 
     DECREMENT(gFoundCTCSSCountdown_10ms);
 
-    if (gCurrentFunction == FUNCTION_FOREGROUND)
+    if (gCurrentFunction == FUNCTION_FOREGROUND && !gSingleScope && !PAGER_Awake()) // the scope and the pager need the receiver awake
         DECREMENT_AND_TRIGGER(gBatterySaveCountdown_10ms, gSchedulePowerSave);
 
     if (gCurrentFunction == FUNCTION_POWER_SAVE)
@@ -121,7 +122,7 @@ void SysTick_Handler(void)
 
     // Same eligible function states as H4WHN. A stale last-RX flag must
     // neither freeze post-RX holds nor prevent the power-save wake sequence.
-    if (gEeprom.RX_MODE != RX_MODE_SIMPLE && !gCssBackgroundScan &&
+    if (gEeprom.RX_MODE != RX_MODE_SIMPLE && !gSingleScope && !gCssBackgroundScan && // SSW draws as DUAL
 #ifdef ENABLE_FMRADIO
         !gFmRadioMode &&
 #endif

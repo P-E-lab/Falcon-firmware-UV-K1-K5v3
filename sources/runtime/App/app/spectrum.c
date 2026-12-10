@@ -1,3 +1,4 @@
+#include "app/pager.h"
 #include "apps/app_overlay.h"
 #include "app/monitor.h"
 #include "app/main.h"
@@ -332,18 +333,7 @@ static bool gIsPeak = false;
 static bool historyListActive = false;
 // History opened by the VFO shortcut: no scan and no scan status line.
 static bool historySession;
-// BAND SCAN shortcut: the band list alone, silent, to pick the band the VFO
-// scans (bandPick, UINT8_MAX when left with EXIT).
-static bool bandPickSession;
-static uint8_t bandPick;
-// The band a VFO frequency scan is bounded to, with its step, modulation and
-// filter (stop 0: an ordinary frequency scan).
-static struct {
-    uint32_t start, stop;
-    uint8_t step, mod, bw;
-    char name[9]; // shown as the VFO title while the band is scanned
-    uint32_t lastRx; // last reception: the title until the next one, and SK2's target
-} vfoBand;
+static uint8_t bandPreset; // band screen: preset 0..3 shown by 1/3
 // MESSAGES page of the history screen; the scan pauses while it is shown.
 static bool historyMessages;
 // Listening on a history entry uses its modulation and filter: the scanner
@@ -373,7 +363,7 @@ static inline __attribute__((always_inline)) bool HistoryOwnsStatus(void)
 // no scan, no RX, no LED.
 static inline __attribute__((always_inline)) bool HistorySilent(void)
 {
-    return historyMessages || (historySession && !gHistoryScan) || bandPickSession;
+    return historyMessages || (historySession && !gHistoryScan);
 }
 static bool gForceModulation = 0;
 static int16_t previousRssi;
@@ -506,7 +496,11 @@ static void FrequencyDraft(VFO_Info_t *draft, uint32_t f, uint8_t profile, uint1
 #define MAX_SCAN_CHANNELS (MR_CHANNELS_MAX - MAX_BANDS)
 #endif
 
-static bandparameters BParams[MAX_BANDS] __attribute__((section(".app_scratch"), aligned(4)));
+// Also the POCSAG pager's page (app/pager.h) outside Spectre and during ML WATCH: no VFO scan loads it.
+static bandparameters BParams[MAX_BANDS] __attribute__((section(".app_scratch_pager"), aligned(4)));
+#ifdef ENABLE_FALCON_MESSAGES
+_Static_assert(sizeof(BParams) >= PAGER_SCRATCH_SIZE, "the POCSAG pager's page");
+#endif
 typedef struct {
     uint32_t HFreqs;
     bool HBlacklisted;
@@ -739,7 +733,8 @@ static uint16_t ReceivedMemoryIdentity(uint32_t frequency, uint16_t exact)
 // ML and the band selector cannot run concurrently. Share its existing workspace.
 static uint16_t mlPriority[2], mlListCount[2], mlRemaining;
 static uint8_t mlPriorityPending, mlTurn;
-static bool mlKeys, mlRefresh;
+static bool mlKeys, mlRefresh, pocsagStop;
+uint8_t gPocsagScanList;
 void CheckKeys(void);
 static uint8_t MLWatchGroup(uint8_t vfo)
 {
@@ -772,6 +767,18 @@ static uint16_t MLPriorityChannel(uint8_t index)
 static bool MLWatchActive(void)
 {
     return vfoScan && scanListOnly == 0x80u;
+}
+// The scan of the list POCSAG (long *, not ML WATCH, where it is a list as any other): no scan squelch
+static bool PocsagListScan(void)
+{
+    return vfoScan && scanListOnly && scanListOnly <= MR_CHANNELS_LIST &&
+           !memcmp(gListName[scanListOnly - 1u], "POCSAG", 6);
+}
+// ...on one of its FM memories: its stop is the pager's (app/pager.h)
+static bool PocsagScan(void)
+{
+    return PocsagListScan() && !MonitorIndex && Spectrum_state == CHANNEL_MODE &&
+           settings.modulationType == MODULATION_FM && PAGER_Memory(ScanChannel);
 }
 // An RX mode change ends ML WATCH and its reception at once.
 void APP_MLWatchStop(void)
@@ -820,7 +827,7 @@ static __attribute__((noinline)) bool AboveScanSQL(uint16_t raw, uint32_t freque
 }
 bool APP_ScanSqlText(char *text)
 {
-    if (!gScanSqlPreview && (!vfoScan || MLWatchActive()))
+    if (!gScanSqlPreview && (!vfoScan || MLWatchActive() || PocsagListScan()))
         return false;
     text[0] = 0;
     if (!vfoScan || MLWatchActive() || UI_ScanBlinkVisible())
@@ -869,9 +876,10 @@ static uint16_t MLWatchNextChannel(void)
     return UINT16_MAX;
 }
 
+// The channel ML WATCH receives, on its VFO, while it listens. Display only.
 VFO_Info_t *APP_GetMLWatchDisplayVfo(uint8_t vfo)
 {
-    return MLWatchActive() && isListening && vfo == mlOwner ? &channelTxVfo : NULL;
+    return vfo == mlOwner && MLWatchActive() && isListening ? &channelTxVfo : NULL;
 }
 
 uint16_t GetNextChannelInSelectedScanLists(uint16_t currentChannel, bool direction)
@@ -944,7 +952,7 @@ static void SentinelTimerUpdate(void)
         sentinelIdleTicks += MIN(elapsed, 599900u - sentinelIdleTicks);
 }
 
-static void LoadActiveBands(void)
+NATIVE_CODE(spset) static void LoadActiveBands_N(void)
 {
     memset(BParams, 0, (MAX_BANDS) * sizeof(bandparameters));
     bandCount = 0;
@@ -964,6 +972,13 @@ static void LoadActiveBands(void)
             PY25Q16_ReadBuffer(ADRESS_CHANNELS_NAMES + (targetChannel * 16), BParams[bandCount].BandName, 8);
             bandCount++;
         }
+    }
+}
+static void LoadActiveBands(void)
+{
+    if (APP_NativeBegin(NATIVE_SPSET)) {
+        LoadActiveBands_N();
+        APP_NativeEnd();
     }
 }
 
@@ -997,7 +1012,7 @@ static void BuildActivityLists(void)
     }
 }
 
-static void LoadActiveScanFrequencies(void)
+NATIVE_CODE(spset) static void LoadActiveScanFrequencies_N(void)
 {
     if (Spectrum_state == CHANNEL_MODE) {
         if (vfoScan) {
@@ -1040,6 +1055,13 @@ static void LoadActiveScanFrequencies(void)
     }
 
     Spectrum_Prepare_Tx(); // to display ch correctly
+}
+static void LoadActiveScanFrequencies(void)
+{
+    if (APP_NativeBegin(NATIVE_SPSET)) {
+        LoadActiveScanFrequencies_N();
+        APP_NativeEnd();
+    }
 }
 
 
@@ -1318,7 +1340,7 @@ static void DeInitSpectrum(void)
     if (!MLWatchActive() || kbd.current == KEY_INVALID)
         gWasFKeyPressed = false;
     gScanSqlPreview = 0;
-    if (MLWatchActive()) {
+    if (MLWatchActive() || pocsagStop) { // ML WATCH, or a POCSAG memory handed to the pager: no save nor re-init
         isInitialized = false;
         gIsPeak = false;
         ToggleRX(false);
@@ -1509,7 +1531,7 @@ void LoadHistory(void)
     }
 }
 
-static void CompactHistory(void)
+NATIVE_CODE(misc) static void CompactHistory_N(void)
 {
     uint16_t w = 0;
     uint16_t limit = (indexFs > HISTORY_SIZE) ? HISTORY_SIZE : indexFs;
@@ -1541,6 +1563,13 @@ static void CompactHistory(void)
         if (historyScrollOffset >= indexFs) {
             historyScrollOffset = (indexFs > MAX_VISIBLE_LINES) ? (indexFs - MAX_VISIBLE_LINES) : 0;
         }
+    }
+}
+static void CompactHistory(void)
+{
+    if (APP_NativeBegin(NATIVE_MISC)) {
+        CompactHistory_N();
+        APP_NativeEnd();
     }
 }
 
@@ -1852,7 +1881,6 @@ static void ApplyRXProfile(bool listening)
 
 // A reception in this Spectre/Sentinel session: the zoom has a centre.
 static bool zoomRx;
-static uint32_t zoomVfoFreq; // SPECTRE VFO: zoom centre until the first RX
 static void FillfreqHistory(void)
 {
     zoomRx = true;
@@ -2169,6 +2197,13 @@ static __attribute__((noinline)) void Measure(void)
     int16_t reference = previousRssi;
     uint16_t rssi = scanInfo.rssi = GetRssi();
     UpdateScanInfo();
+    // The scan of the list POCSAG: each memory judged on its own level only (no scan squelch, no
+    // previous channel): a carrier over it hands it to the pager (app/pager.h)
+    const bool pocsag = PocsagScan();
+    if (pocsag && PAGER_Carrier(ScanChannel, rssi)) {
+        pocsagStop = true;
+        return;
+    }
     if (!rssiReferenceValid) {
         reference = rssi;
         gIsPeak = false;
@@ -2184,7 +2219,7 @@ static __attribute__((noinline)) void Measure(void)
             isListening = false;
             FillfreqHistory();
         }
-    } else if (!gIsPeak && rssi > reference + trigger) {
+    } else if (!pocsag && !gIsPeak && rssi > reference + trigger) {
         SYSTEM_DelayMs(10);
         const uint16_t confirmed = scanInfo.rssi = GetRssi();
         if (confirmed > reference + trigger && (!absolute || AboveScanSQL(confirmed, scanInfo.f)) &&
@@ -2686,7 +2721,7 @@ static void DrawSentinelFooter(void)
 }
 
 // One identity row for RX and the retained VFO TX destination.
-static void DrawSentinelIdentity(uint16_t channel, uint32_t frequency, const char *label, uint8_t y)
+NATIVE_CODE(scan) static void DrawSentinelIdentity(uint16_t channel, uint32_t frequency, const char *label, uint8_t y)
 {
     UI_PrintSmallAt(label, 2, 0, y, false);
     char text[12];
@@ -2704,7 +2739,7 @@ static void DrawSentinelIdentity(uint16_t channel, uint32_t frequency, const cha
     }
 }
 
-static void DrawSentinel(char *frequency, const char *name)
+NATIVE_CODE(scan) static void DrawSentinel(char *frequency, const char *name)
 {
     (void)name;
     const uint8_t length = strlen(frequency), split = length - 2;
@@ -2858,26 +2893,21 @@ static void NextScanStep()
         return;
     if (vfoScan && vfoRangeSession) {
         // Step n of the grid from the scan start (8.33 kHz: thirds of 25 kHz,
-        // no drift). BAND SCAN goes in the Spectre order: jumps of k steps,
-        // then passes shifted by one step; a frequency scan goes up (k = 1).
+        // no drift), going up; past FMAX, back to the start.
         static uint32_t n;
-        static uint8_t pass;
-        const uint8_t k = vfoBand.stop ? jumpSizes[settings.scanStepIndex] / scanInfo.scanStep : 1;
         if (!scanInfo.i) {
             scanInfo.i = 1;
-            n = pass = 0;
+            n = 0;
             return;
         }
         uint32_t f;
         uint16_t tries = 0;
         do {
-            n += k;
-            for (unsigned again = 0; again <= k; ++again) { // pass 0 always fits
-                f = RangeStart + (scanInfo.scanStep == 833 ? (n * 2500 + 1) / 3 : n * scanInfo.scanStep);
-                if (f <= RangeStop) // FMAX, or the end of the BAND SCAN band
-                    break;
-                pass = pass + 1 < k ? pass + 1 : 0;
-                n = pass;
+            ++n;
+            f = RangeStart + (scanInfo.scanStep == 833 ? (n * 2500 + 1) / 3 : n * scanInfo.scanStep);
+            if (f > RangeStop) {
+                n = 0;
+                f = RangeStart;
             }
         } while (f >= BX4819_band1.upper && f < BX4819_band2.lower && ++tries);
         scanInfo.f = f;
@@ -2994,7 +3024,7 @@ static NATIVE_CODE(plot) void ZoomNext(void)
     else if (!zoomLevel) {
         // Only around a reception of this session (a remembered or locked
         // frequency from before is not a signal).
-        const uint32_t center = isListening && gIsPeak ? peak.f : zoomRx ? lastReceivingFreq : zoomVfoFreq;
+        const uint32_t center = isListening && gIsPeak ? peak.f : zoomRx ? lastReceivingFreq : 0;
         if (center < FMIN || center > FMAX) {
             ShowOSDPopup("NO SIGNAL YET");
             return;
@@ -3066,8 +3096,6 @@ static const uint8_t durations[] = {0, 20, 40, 60};
 
 uint8_t GetBandIndexForRow(uint8_t row)
 {
-    if (bandPickSession) // the pick keeps the memory order
-        return row;
     uint8_t pos = 0;
     for (uint8_t i = 0; i < bandCount; i++) {
         if (settings.bandEnabled[i]) {
@@ -3090,7 +3118,7 @@ uint8_t GetBandIndexForRow(uint8_t row)
 // SECTION: Per-state keyboard handlers
 // ============================================================
 
-static void SelectionMove(uint8_t *selected, int *scroll, uint8_t count, bool down)
+NATIVE_CODE(lists) static void SelectionMove(uint8_t *selected, int *scroll, uint8_t count, bool down)
 {
     if (down) {
         if (*selected < count - 1) {
@@ -3111,18 +3139,45 @@ static void SelectionMove(uint8_t *selected, int *scroll, uint8_t count, bool do
 /* --- BAND_LIST_SELECT: navigate and toggle band enable flags --- */
 static void StartScanSelection(void);
 static void SelectionMenuShort(void);
+
+// Band presets: four bits in each band memory's attributes (compander, unused 1,
+// unused 2: a band has no use for them). Bit p set = the band is in preset p + 1.
+static NATIVE_CODE(lists) uint8_t BandPresetBits(uint8_t band)
+{
+    const ChannelAttributes_t *a = MR_GetChannelAttributes(bandChannels[band]);
+    return a ? a->compander | a->unused_1 << 2 | a->unused_2 << 3 : 0;
+}
+static NATIVE_CODE(lists) void BandPresetApply(void)
+{
+    for (uint8_t i = 0; i < bandCount; ++i)
+        settings.bandEnabled[i] = BandPresetBits(i) >> bandPreset & 1u;
+}
+static NATIVE_CODE(lists) void BandPresetSave(void)
+{
+    for (uint8_t i = 0; i < bandCount; ++i) {
+        const uint8_t bits = BandPresetBits(i);
+        const uint8_t next = (bits & ~(1u << bandPreset)) | (uint8_t)settings.bandEnabled[i] << bandPreset;
+        ChannelAttributes_t a = *MR_GetChannelAttributes(bandChannels[i]);
+        a.compander = next & 3u;
+        a.unused_1 = next >> 2 & 1u;
+        a.unused_2 = next >> 3 & 1u;
+        MR_SetChannelAttributes(bandChannels[i], &a);
+    }
+}
+// True when the checked bands are exactly the bands of the shown preset.
+static NATIVE_CODE(lists) bool BandPresetShown(void)
+{
+    bool any = false;
+    for (uint8_t i = 0; i < bandCount; ++i) {
+        const bool in = BandPresetBits(i) >> bandPreset & 1u;
+        if (in != settings.bandEnabled[i])
+            return false;
+        any |= in;
+    }
+    return any;
+}
 static NATIVE_CODE(lists) void HandleKeyBandList(uint8_t key)
 {
-    if (bandPickSession) { // one band: M scans it from the VFO, EXIT goes back
-        if (key == KEY_UP || key == KEY_DOWN)
-            SelectionMove(&bandListSelectedIndex, &bandListScrollOffset, bandCount, key == KEY_DOWN);
-        else if (key == KEY_MENU || key == KEY_EXIT) {
-            if (key == KEY_MENU && bandListSelectedIndex < bandCount)
-                bandPick = bandListSelectedIndex;
-            DeInitSpectrum();
-        }
-        return;
-    }
     if (!bandCount) {
         if (key == KEY_EXIT || key == KEY_MENU)
             StartScanSelection();
@@ -3140,6 +3195,20 @@ static NATIVE_CODE(lists) void HandleKeyBandList(uint8_t key)
                 settings.bandEnabled[bandIndex] = !settings.bandEnabled[bandIndex];
                 nextBandToScanIndex = bandIndex;
                 // The cursor keeps its row: the band moves, the next one comes under it.
+            }
+            break;
+        case KEY_1:
+        case KEY_3:
+            scanOptionsChanged = true;
+            bandPreset = (bandPreset + (key == KEY_3 ? 1 : 3)) & 3u;
+            BandPresetApply();
+            break;
+        case KEY_7:
+            BandPresetSave();
+            {
+                char msg[12];
+                snprintf(msg, sizeof msg, "SAVED P%d", bandPreset + 1);
+                ShowOSDPopup(msg);
             }
             break;
         case KEY_MENU:
@@ -3742,7 +3811,7 @@ static NATIVE_CODE(messages) void HandleKeyJournalNative(uint8_t key)
         if (key == KEY_MENU) {
             if (msgAsk == MSG_ASK_CLEAR) {
                 if (historyPocsag)
-                    PLOG_Clear();
+                    PLOG_Clear('P');
                 else
                     MSG_Clear();
                 msgIndex = msgScroll = 0;
@@ -3750,7 +3819,7 @@ static NATIVE_CODE(messages) void HandleKeyJournalNative(uint8_t key)
                 if (historyPocsag)
                     PLOG_Delete(row.id);
                 else
-                    MSG_Delete((uint8_t)row.id);
+                    MSG_Delete(row.id);
             }
             msgOpen = false;
             ShowOSDPopup("Deleted");
@@ -4389,21 +4458,21 @@ static void RenderStatus()
 #endif
         // Only the small status line is refreshed once per elapsed second.
         // Keep the full-screen RX quieting and the scan/RX engine unchanged.
-        // A frequency or band scan refreshes it with the screen (600 ms).
+        // A frequency scan refreshes it with the screen (600 ms).
         if (refresh)
             UI_DisplayStatus();
         if (!isListening && !MLWatchActive())
             gUpdateDisplay = true;
         return;
     }
-    if (HistoryOwnsStatus() || bandPickSession)
+    if (HistoryOwnsStatus())
         return;
     memset(gStatusLine, 0, sizeof(gStatusLine));
     DrawStatus();
     BlitStatusLine();
 }
 
-static void DrawScanLabel(unsigned number, const char *name, unsigned start, unsigned width, bool full)
+NATIVE_CODE(plot) static void DrawScanLabel(unsigned number, const char *name, unsigned start, unsigned width, bool full)
 {
     if (width < 7)
         return;
@@ -4734,10 +4803,6 @@ static void Render()
                 RenderBandSelect();
             else
                 RenderScanListSelect();
-            if (bandPickSession && CHANNEL_IsActive()) // the band editor has its own title
-                memset(gStatusLine, 0, sizeof gStatusLine);
-            if (bandPickSession)
-                ST7565_BlitStatusLine();
             if (CHANNEL_IsActive())
                 CHANNEL_Display();
             else
@@ -4879,9 +4944,8 @@ static __attribute__((noinline)) void HandleUserInput(void)
                 if (vfoScanSide2Ticks < 80)
                     ++vfoScanSide2Ticks;
             } else {
-                // BAND SCAN: while it scans, SK2 takes its last reception.
                 if (kbd.current == KEY_INVALID && vfoScanSide2Ticks >= 2 && vfoScanSide2Ticks < 80 &&
-                    (isListening || APP_ScanLastRx()))
+                    isListening)
                     VfoScanBlacklist();
                 vfoScanSide2Ticks = 0;
             }
@@ -5085,8 +5149,8 @@ static uint32_t savedScanF;
 
 static void UpdateScan()
 {
-    if (EmptyScanText() || SPECTRUM_PAUSED || gIsPeak || SpectrumMonitor || WaitSpectrum || !GetStepsCount() ||
-        HistorySilent())
+    if (pocsagStop || EmptyScanText() || SPECTRUM_PAUSED || gIsPeak || SpectrumMonitor || WaitSpectrum ||
+        !GetStepsCount() || HistorySilent())
         return;
     if (!gForceModulation) {
         if (MonitorIndex || (gHistoryScan && historyListActive)) {
@@ -5102,7 +5166,7 @@ static void UpdateScan()
     }
     SetF(scanInfo.f);
     Measure();
-    if (gIsPeak || SpectrumMonitor || WaitSpectrum)
+    if (gIsPeak || SpectrumMonitor || WaitSpectrum || pocsagStop)
         return;
 #ifdef ENABLE_BENCH
     benchStepsThisSec++;
@@ -5242,6 +5306,10 @@ static __attribute__((noinline)) void UpdateListening(void)
 
 static __attribute__((noinline)) void Tick(void)
 {
+    if (pocsagStop) { // a carrier on a POCSAG memory: the scan hands it over
+        DeInitSpectrum();
+        return;
+    }
     // Use the existing 200-ms scheduler before popup/editor early returns.
     if (gNextTimeslice_listening) {
         gNextTimeslice_listening = 0;
@@ -5443,27 +5511,6 @@ void APP_RunScanner(Mode mode, bool sentinel)
     APP_RunSpectrum();
 }
 
-// SPECTRE VFO shortcut: Spectre range +-800 kHz around the VFO, 25 kHz steps.
-// The saved range is put back afterwards.
-void APP_RunSpectreVfo(void)
-{
-    SelectScanProfile(false);
-    const uint32_t start = RangeStart, stop = RangeStop, f = gTxVfo->pRX->Frequency;
-    const STEP_Setting_t step = settings.scanStepIndex;
-    const Mode mode = Spectrum_state;
-    RangeStart = f - 80000;
-    RangeStop = f + 80000;
-    settings.scanStepIndex = STEP_25kHz;
-    Spectrum_state = SCAN_RANGE_MODE;
-    zoomVfoFreq = f;
-    APP_RunSpectrum();
-    zoomVfoFreq = 0;
-    RangeStart = start;
-    RangeStop = stop;
-    settings.scanStepIndex = step;
-    Spectrum_state = mode;
-    SaveSettings(false);
-}
 
 void APP_RunSentinel(void)
 {
@@ -5480,17 +5527,25 @@ void APP_RunHistory(void)
 
 #ifdef ENABLE_FALCON_MESSAGES
 // VFO shortcut: the history, opened on its MESSAGES page.
-static bool messagesSession;
+static uint8_t messagesSession; // 1: the MESSAGES page, 2: the POCSAG page
 void APP_RunMessages(void)
 {
-    messagesSession = true;
+    messagesSession = 1;
     APP_RunHistory();
-    messagesSession = false;
+    messagesSession = 0;
+}
+
+void APP_RunPocsag(void)
+{
+    messagesSession = 2;
+    APP_RunHistory();
+    messagesSession = 0;
 }
 #endif
 
 void APP_RunSpectrum(void)
 {
+    PAGER_Stop(); // the band table holds the pager's page
     SETTINGS_SaveVfoNow(); // the scanners reload the VFO from flash on exit
     if (gEeprom.FlashlightOnRX) {
         APP_FalconDisable();
@@ -5499,7 +5554,7 @@ void APP_RunSpectrum(void)
     }
     Backlight_On = true;
     osdPopupTimer = 0; // Do not carry a previous session's confirmation into a new scan.
-    const char *entryText = !vfoScan && !scanListOnly && !historySession && !bandPickSession
+    const char *entryText = !vfoScan && !scanListOnly && !historySession
                                 ? (sentinelView ? (Spectrum_state == CHANNEL_MODE     ? "SENTINEL LIST"
                                                    : Spectrum_state == SCAN_BAND_MODE ? "SENTINEL BAND"
                                                                                       : "SENTINEL RANGE")
@@ -5543,9 +5598,9 @@ void APP_RunSpectrum(void)
         SpectrumMonitor = 0;
         if (!scanListOnly)
             LoadMonitorFrequencies();
-        // LoadSettings reads the list usage when it loads; the History, MESSAGES
-        // and BAND SCAN opened from the VFO scan no memory: none of it is read.
-        const bool vfoPage = historySession || bandPickSession;
+        // LoadSettings reads the list usage when it loads; the History and
+        // MESSAGES opened from the VFO scan no memory: none of it is read.
+        const bool vfoPage = historySession;
         const bool usageRead = !Key_1_pressed && !SettingsLoaded;
         if (!Key_1_pressed)
             LoadSettings();
@@ -5578,7 +5633,7 @@ void APP_RunSpectrum(void)
 #ifdef ENABLE_FEAT_F4HWN_RESUME_STATE
         // Persist the exact scan mode before entering the resumable Spectrum state.
         // This ensures F+6/F+7/F+8 is restored correctly after a power cycle.
-        if (!scanListOnly && !historySession && !bandPickSession) {
+        if (!scanListOnly && !historySession) {
             gEeprom.CURRENT_STATE = 4;
             SETTINGS_WriteCurrentState();
         }
@@ -5628,16 +5683,9 @@ void APP_RunSpectrum(void)
             HistoryOpen();
             HistoryQuiet();
 #ifdef ENABLE_FALCON_MESSAGES
-            if (messagesSession)
-                HistoryTogglePage();
+            for (uint8_t i = 0; i < messagesSession; i++)
+                HistoryTogglePage(); // MESSAGES, then POCSAG
 #endif
-        }
-        if (bandPickSession) {
-            HistoryQuiet();
-            SetState(BAND_LIST_SELECT);
-            bandListScrollOffset = 0;
-            if (bandListSelectedIndex >= bandCount)
-                bandListSelectedIndex = 0;
         }
 #ifdef ENABLE_CPU_TEMP
         temp_dc = CpuTemp_ReadDeciCelsius();
@@ -5660,6 +5708,10 @@ void APP_RunSpectrum(void)
         }
         while (isInitialized) {
             Tick();
+#ifdef ENABLE_FALCON_MESSAGES
+            if (historyMessages && !historyPocsag)
+                PAGER_LedPage(); // the MESSAGES page is silent: the unread POCSAG flash goes on
+#endif
         }
 
         if (gSpectrumChangeRequested) {
@@ -5675,18 +5727,6 @@ void APP_RunSpectrum(void)
     }
 }
 
-
-// BAND SCAN's last reception (0: none yet).
-uint32_t APP_ScanLastRx(void)
-{
-    return vfoScan && vfoBand.stop ? vfoBand.lastRx : 0;
-}
-
-// The name of the band BAND SCAN scans, NULL otherwise.
-const char *APP_ScanBandName(void)
-{
-    return vfoScan && vfoBand.stop && vfoBand.name[0] ? vfoBand.name : NULL;
-}
 
 // A VFO scan stopped on a signal (the VFO title may then show a memory name).
 bool APP_VfoScanListening(void)
@@ -5705,14 +5745,6 @@ static void VfoScanSyncDisplay(void)
     if (vfoRangeSession) {
         VFO_Info_t *v = &gEeprom.VfoInfo[vfoScanVfo];
         v->freq_config_RX.Frequency = scanInfo.f;
-        if (vfoBand.stop && isListening)
-            vfoBand.lastRx = scanInfo.f;
-        if (vfoBand.stop) {
-            v->Modulation = vfoBand.mod;
-            v->STEP_SETTING = vfoBand.step;
-            v->StepFrequency = gStepFrequencyTable[vfoBand.step];
-            v->CHANNEL_BANDWIDTH = vfoBand.bw;
-        }
         v->Band = FREQUENCY_GetBand(scanInfo.f);
         RADIO_ApplyOffset(v);
         gEeprom.RX_VFO = vfoScanVfo;
@@ -5742,8 +5774,8 @@ static void VfoScanSyncDisplay(void)
 static void VfoScanBlacklist(void)
 {
     char text[16] = "BL ";
-    if (vfoRangeSession) { // frequency and band scans: the Spectre blacklist
-        const uint32_t f = isListening ? scanInfo.f : vfoBand.lastRx;
+    if (vfoRangeSession) { // frequency scans: the Spectre blacklist
+        const uint32_t f = scanInfo.f;
         lastReceivingFreq = f;
         sprintf(text + 3, "%u.%05u", (unsigned)(f / 100000), (unsigned)(f % 100000));
         VfoScanPopup(text);
@@ -5775,6 +5807,14 @@ static void VfoScanBlacklist(void)
     Render();
 }
 
+static const char POCSAG_MAX[] NATIVE_DATA(scan) = "POCSAG 25 MAX";
+_Static_assert(PAGER_FLOORS == 25u, "the popup's number");
+static NATIVE_CODE(scan) void PocsagCountNative(void)
+{
+    if (PocsagListScan() && vfoScanCount > PAGER_FLOORS)
+        VfoScanPopup(POCSAG_MAX);
+}
+
 void APP_RunCurrentScanList(uint8_t list)
 {
     // Selector zero is internal to ML WATCH; ordinary scan shortcuts keep
@@ -5784,8 +5824,7 @@ void APP_RunCurrentScanList(uint8_t list)
     if ((!mlWatch && !frequencyScan && list > MR_CHANNELS_LIST + 1) || scanListOnly)
         return;
     if (frequencyScan && (!IS_FREQ_CHANNEL(gTxVfo->CHANNEL_SAVE) ||
-                          (!vfoBand.stop && (RX_freq_check(gTxVfo->pRX->Frequency) < 0 ||
-                                             gTxVfo->STEP_SETTING >= STEP_N_ELEM))))
+                          RX_freq_check(gTxVfo->pRX->Frequency) < 0 || gTxVfo->STEP_SETTING >= STEP_N_ELEM))
         return;
     if (mlWatch)
         list = MR_CHANNELS_LIST + 1;
@@ -5885,7 +5924,7 @@ void APP_RunCurrentScanList(uint8_t list)
     memset(settings.scanListEnabled, 0, sizeof(settings.scanListEnabled));
     if (!allMemory && !frequencyScan)
         settings.scanListEnabled[list - 1] = true;
-    FastSpeed = allMemory || (frequencyScan && !vfoBand.stop); // BAND SCAN: normal speed
+    FastSpeed = allMemory || frequencyScan;
     DelayRssi = FastSpeed ? 800 : 1500;
     gMonitorScan = false;
     MonitorIndex = 0;
@@ -5898,19 +5937,20 @@ void APP_RunCurrentScanList(uint8_t list)
         settings.scanStepIndex = gTxVfo->STEP_SETTING;
         settings.listenBw = gTxVfo->CHANNEL_BANDWIDTH;
         settings.modulationType = gTxVfo->Modulation;
-        if (vfoBand.stop) {
-            RangeStart = vfoBand.start;
-            RangeStop = vfoBand.stop;
-            settings.scanStepIndex = vfoBand.step;
-            settings.listenBw = vfoBand.bw;
-            settings.modulationType = vfoBand.mod;
-        }
+    }
+    pocsagStop = false;
+    // the POCSAG memories' noise learnt again, but after a handoff; more memories than it watches: said once
+    if (PAGER_FloorReset() && APP_NativeBegin(NATIVE_SCAN)) {
+        PocsagCountNative();
+        APP_NativeEnd();
     }
     APP_RunSpectrum();
 
     const KEY_Code_t resumeKey = kbd.current;
     if (mlWatch || kbd.current == KEY_EXIT)
         vfoScanDisplayedChannel = savedChannel;
+    if (pocsagStop) // the POCSAG memory the scan stopped on, on its VFO
+        vfoScanDisplayedChannel = ScanChannel;
     vfoScan = false;
     memset(vfoScanMembers, 0, sizeof(vfoScanMembers));
     vfoScanCount = 0;
@@ -5925,17 +5965,25 @@ void APP_RunCurrentScanList(uint8_t list)
         RADIO_ConfigureChannel(vfoScanVfo, VFO_CONFIGURE_RELOAD);
     }
     RADIO_SelectVfos();
+    if (pocsagStop) { // received as on a VFO, the scan started again once it is given back (app.c)
+        pocsagStop = false;
+        gEeprom.RX_VFO = vfoScanVfo;
+        gRxVfo = &gEeprom.VfoInfo[vfoScanVfo];
+        gPocsagScanList = list;
+        PAGER_HandOff(); // before RADIO_SetupRegisters: the modem's interrupts
+    }
     if (frequencyScan && resumeKey != KEY_EXIT)
         VfoScanSyncDisplay();
     vfoRangeSession = false;
     RADIO_SetupRegisters(true);
     FUNCTION_Select(FUNCTION_FOREGROUND);
-    BACKLIGHT_TurnOn();
+    if (!gPocsagScanList)
+        BACKLIGHT_TurnOn();
     gRxVfoIsActive = false;
     gRxReceptionMode = RX_MODE_NONE;
     gDualVfoSchedule = false;
     gDualVfoCountdown_10ms = 10;
-    if (!mlWatch)
+    if (!mlWatch && !gPocsagScanList) // a POCSAG stop: no save (only a key clears it, and it holds the relaunch)
         gRequestSaveVFO = true;
     else
         gSchedulePowerSave = false; // continuous scanning must not leave a stale sleep request
@@ -5982,65 +6030,6 @@ void APP_RunAllMemoryScan(void)
     APP_RunCurrentScanList(IS_FREQ_CHANNEL(gTxVfo->CHANNEL_SAVE) ? SCAN_VFO_FREQUENCY : MR_CHANNELS_LIST + 1);
 }
 
-// BAND SCAN shortcut: pick a band (the last memories), then scan it on the
-// active VFO, in frequency mode, from its start with its step, modulation and
-// filter. EXIT gives the VFO back as it was, memory mode included; a stop on a
-// signal keeps the frequency and the band's settings.
-/* BAND SCAN: the band picked becomes the VFO scan's (rf module). */
-static NATIVE_CODE(rf) void BandScanSetup(void)
-{
-    const bandparameters *b = &BParams[bandPick];
-    vfoBand.start = b->Startfrequency < b->Stopfrequency ? b->Startfrequency : b->Stopfrequency;
-    vfoBand.stop = b->Startfrequency < b->Stopfrequency ? b->Stopfrequency : b->Startfrequency;
-    vfoBand.step = b->scanStep;
-    vfoBand.mod = b->modulationType;
-    vfoBand.bw = b->bandwidth;
-    unsigned n = 0;
-    while (n < 8 && (uint8_t)(b->BandName[n] - ' ') < 95)
-        vfoBand.name[n] = b->BandName[n], ++n;
-    while (n && vfoBand.name[n - 1] == ' ')
-        --n;
-    vfoBand.name[n] = 0;
-    vfoBand.lastRx = 0;
-}
-void APP_RunBandScan(void)
-{
-    LoadActiveBands();
-    if (!bandCount) {
-        UI_DisplayPopup("NO BAND");
-        ST7565_BlitFullScreen();
-        SYSTEM_DelayMs(1000);
-        return;
-    }
-    bandPick = UINT8_MAX;
-    bandPickSession = true;
-    APP_RunSpectrum();
-    bandPickSession = false;
-    currentState = SPECTRUM; // the next Spectre opens on its scan, not on this list
-    selectionHelp = false;
-    scanEmpty = false; // worked out without the memories: not the next Spectre's
-    if (bandPick >= bandCount)
-        return;
-    if (!APP_NativeBegin(NATIVE_RF))
-        return;
-    BandScanSetup();
-    APP_NativeEnd();
-    const uint8_t vfo = gEeprom.TX_VFO & 1u;
-    const uint16_t screen = gEeprom.ScreenChannel[vfo];
-    if (IS_MR_CHANNEL(screen)) {
-        gEeprom.ScreenChannel[vfo] = FREQ_CHANNEL;
-        RADIO_ConfigureChannel(vfo, VFO_CONFIGURE_RELOAD);
-        RADIO_SelectVfos();
-    }
-    APP_RunCurrentScanList(SCAN_VFO_FREQUENCY);
-    vfoBand.stop = 0;
-    if (IS_MR_CHANNEL(screen) && kbd.current == KEY_EXIT) {
-        gEeprom.ScreenChannel[vfo] = screen;
-        RADIO_ConfigureChannel(vfo, VFO_CONFIGURE_RELOAD);
-        RADIO_SelectVfos();
-    }
-    gRequestSaveVFO = true;
-}
 
 void APP_RunVfoScanRange(void)
 {
@@ -6102,7 +6091,7 @@ static void ToggleScanList(int scanListNumber, int single)
 // ============================================================
 // SECTION: EEPROM / Settings persistence
 // ============================================================
-void SCANLISTS_InitUsage(void)
+NATIVE_CODE(spset) static void SCANLISTS_InitUsage_N(void)
 {
     memset(gScanListHasChannels, 0, sizeof(gScanListHasChannels));
 
@@ -6115,6 +6104,13 @@ void SCANLISTS_InitUsage(void)
             gScanListHasChannels[att->scanlist - 1] = true;
         }
         // valeur 51 = Monitor : hors des listes nommées, on l'ignore ici
+    }
+}
+void SCANLISTS_InitUsage(void)
+{
+    if (APP_NativeBegin(NATIVE_SPSET)) {
+        SCANLISTS_InitUsage_N();
+        APP_NativeEnd();
     }
 }
 
@@ -6277,7 +6273,7 @@ static void StoreScanMenu(SettingsEEPROM *d)
     }
 }
 
-static __attribute__((noinline, noclone)) void ProfileToSettings(SettingsEEPROM *d, const ScanProfile *p)
+NATIVE_CODE(spset) static void ProfileToSettings(SettingsEEPROM *d, const ScanProfile *p)
 {
     d->scanListFlags = p->lists;
     d->bandListFlags = p->bands;
@@ -6291,7 +6287,7 @@ static __attribute__((noinline, noclone)) void ProfileToSettings(SettingsEEPROM 
     d->listenBwAM = (p->flags >> 2) & 1u;
     d->listenBwAMTag = 0xB1;
 }
-static void ApplyScanProfile(SettingsEEPROM *d)
+NATIVE_CODE(spset) static void ApplyScanProfile(SettingsEEPROM *d)
 {
     if (sentinelView) {
         ScanProfile p;
@@ -6318,7 +6314,7 @@ static void ApplyScanProfile(SettingsEEPROM *d)
     Spectrum_state = d->Spectrum_state <= SCAN_BAND_MODE ? d->Spectrum_state : CHANNEL_MODE;
     ApplyScanMenu(d);
 }
-static void SelectScanProfile(bool sentinel)
+NATIVE_CODE(spset) static void SelectScanProfile_N(bool sentinel)
 {
     LoadSettings();
     SettingsEEPROM d;
@@ -6340,6 +6336,13 @@ static void SelectScanProfile(bool sentinel)
     sentinelView = sentinel;
     ApplyScanProfile(&d);
 }
+static void SelectScanProfile(bool sentinel)
+{
+    if (APP_NativeBegin(NATIVE_SPSET)) {
+        SelectScanProfile_N(sentinel);
+        APP_NativeEnd();
+    }
+}
 
 
 // PopTim (general menu), whatever profile is loaded (the VFO scans' messages).
@@ -6350,10 +6353,8 @@ static uint16_t SpectrePopupMs(void)
 _Static_assert(offsetof(SettingsEEPROM, osdPopupIndex) == 0x56, "APP_LoadScanSQL reads the old POPUPS byte");
 _Static_assert(sizeof(SettingsEEPROM) <= 0x80, "ADRESS_SCAN_MENU overlaps the scan settings");
 
-void LoadSettings()
+NATIVE_CODE(spset) static void LoadSettings_N(void)
 {
-    if (SettingsLoaded)
-        return;
     SCANLISTS_InitUsage();
     SettingsEEPROM eepromData = {0};
     PY25Q16_ReadBuffer(ADRESS_PARAMS, &eepromData, sizeof(eepromData));
@@ -6402,13 +6403,18 @@ void LoadSettings()
     }
     SettingsLoaded = true;
 }
-
-static void SaveSettings(bool notify)
+void LoadSettings(void)
 {
-    // The VFO scans and the pages opened from the VFO (BAND SCAN's list, the
-    // History, MESSAGES) borrow this engine: they never write Spectre's settings.
-    if (scanListOnly || vfoRangeSession || bandPickSession || historySession)
+    if (SettingsLoaded) // read once: no module load afterwards
         return;
+    if (APP_NativeBegin(NATIVE_SPSET)) {
+        LoadSettings_N();
+        APP_NativeEnd();
+    }
+}
+
+NATIVE_CODE(spset) static void SaveSettings_N(bool notify)
+{
     SettingsEEPROM eepromData;
     PY25Q16_ReadBuffer(ADRESS_PARAMS, &eepromData, sizeof eepromData);
     if (Cleared)
@@ -6462,6 +6468,18 @@ static void SaveSettings(bool notify)
         ShowOSDPopup(Cleared ? "DEFAULT SETTINGS" : "PARAMS SAVED");
     Cleared = 0;
 }
+static void SaveSettings(bool notify)
+{
+    // The VFO scans and the pages opened from the VFO (the History, MESSAGES)
+    // borrow this engine: they never write Spectre's settings (tested here: no
+    // module load on their way in and out).
+    if (scanListOnly || vfoRangeSession || historySession)
+        return;
+    if (APP_NativeBegin(NATIVE_SPSET)) {
+        SaveSettings_N(notify);
+        APP_NativeEnd();
+    }
+}
 
 static void ClearHistory(uint8_t mode)
 {
@@ -6494,7 +6512,7 @@ static void ClearHistory(uint8_t mode)
     CompactHistory();
 }
 
-void ClearSettings()
+NATIVE_CODE(spset) static void ClearSettings_N(void)
 {
     rangeModConfigured = false;
     for (int i = 1; i < MR_CHANNELS_LIST; i++) {
@@ -6549,6 +6567,13 @@ void ClearSettings()
 
     Cleared = 1;
     SaveSettings(true);
+}
+void ClearSettings(void)
+{
+    if (APP_NativeBegin(NATIVE_SPSET)) {
+        ClearSettings_N();
+        APP_NativeEnd();
+    }
 }
 
 // ============================================================
@@ -6696,25 +6721,6 @@ static NATIVE_CODE(lists) void GetScanListRow(uint16_t displayIndex, ListRow *ro
 static NATIVE_CODE(lists) void GetBandRow(uint16_t index, ListRow *row)
 {
     uint8_t bandIndex = GetBandIndexForRow((uint8_t)index);
-    if (bandPickSession) { // name, then the limits in MHz: whole, or one decimal
-        const bandparameters *b = &BParams[bandIndex];
-        unsigned n = 0;
-        while (n < 8 && (uint8_t)(b->BandName[n] - ' ') < 95)
-            row->left[n] = b->BandName[n], ++n;
-        while (n && row->left[n - 1] == ' ')
-            --n;
-        row->left[n] = 0;
-        char *p = row->right;
-        const bool up = b->Startfrequency < b->Stopfrequency;
-        for (unsigned i = 0; i < 2; ++i) {
-            const uint32_t f = i != up ? b->Startfrequency : b->Stopfrequency;
-            const unsigned tenths = (f + (i ? 9999 : 0)) / 10000; // outward to 100 kHz: covers the band
-            p += sprintf(p, i ? "-%u" : "%u", tenths / 10);
-            if (f % 100000)
-                p += sprintf(p, ".%u", tenths % 10);
-        }
-        return;
-    }
     snprintf(row->left, sizeof(row->left), "%02d-%s", bandIndex + 1, BParams[bandIndex].BandName);
     if (settings.bandEnabled[bandIndex]) {
         strcpy(row->right, "<====");
@@ -6872,9 +6878,9 @@ static inline __attribute__((always_inline)) void DrawPageTitle(const char *titl
 {
     memset(gFrameBuffer, 0, sizeof gFrameBuffer);
     DrawListTitle(title, counter);
-    if (HistoryOwnsStatus() || bandPickSession) {
+    if (HistoryOwnsStatus()) {
         for (unsigned x = 0; x < sizeof gStatusLine; ++x)
-            gStatusLine[x] = bandPickSession ? gFrameBuffer[0][x] << 1 : gFrameBuffer[0][x];
+            gStatusLine[x] = gFrameBuffer[0][x];
         memset(gFrameBuffer[0], 0, sizeof gFrameBuffer[0]);
     }
 }
@@ -6951,7 +6957,7 @@ static NATIVE_CODE(lists) void RenderScanSelection(const char *title, const char
         const uint8_t height = historyPage ? DrawHistoryRow(scroll, &text, UINT8_MAX) : 1;
         if (row + height > (historyPage ? lines : MAX_VISIBLE_LINES))
             break;
-        const uint8_t y = (historyPage ? top : bandPickSession ? 5 : 10) + row * 7;
+        const uint8_t y = (historyPage ? top : 10) + row * 7;
         if (historyPage)
             DrawHistoryRow(scroll, &text, y);
         else
@@ -6965,7 +6971,7 @@ static NATIVE_CODE(lists) void RenderScanSelection(const char *title, const char
         if (historyPage)
             CHANNEL_DrawHistoryHelp(0);
         else
-            CHANNEL_DrawSelectionHelp(currentState == BAND_LIST_SELECT ? 1 + bandPickSession : 0);
+            CHANNEL_DrawSelectionHelp(currentState == BAND_LIST_SELECT);
     }
 }
 
@@ -7033,9 +7039,10 @@ static void RenderParametersSelect()
 NATIVE_CODE(lists) void RenderBandSelectNative()
 {
     char title[24] = "";
-    if (!bandPickSession) // the pick has one band: no count
-        snprintf(title, sizeof(title), "%d/%d", CountActiveBands(), bandCount);
-    RenderScanSelection(bandPickSession ? "BAND SCAN" : "BAND:", title, bandCount, bandListSelectedIndex,
+    snprintf(title, sizeof(title), "%d/%d", CountActiveBands(), bandCount);
+    if (BandPresetShown())
+        snprintf(title, sizeof(title), "P%d %d/%d", bandPreset + 1, CountActiveBands(), bandCount);
+    RenderScanSelection("BAND:", title, bandCount, bandListSelectedIndex,
                         bandListScrollOffset, GetBandRow);
 }
 void RenderBandSelect()
@@ -7067,7 +7074,7 @@ static NATIVE_CODE(messages) void RenderAskNative(void)
 }
 
 // An open entry: its header at the top left, in the status line as the page
-// titles ("FROM AB"; POCSAG: "1234567 F3" then "SDIS32 173.51250 -89dBm
+// titles ("FROM AB"; POCSAG: "1234567 F3 1200" then "SDIS32 173.51250 -89dBm
 // 05m"), then four lines of 18 characters from plTop, scrolled by the arrows.
 static NATIVE_CODE(messages) void RenderOpenNative(void)
 {
@@ -7081,10 +7088,11 @@ static NATIVE_CODE(messages) void RenderOpenNative(void)
     }
     memset(gFrameBuffer, 0, sizeof gFrameBuffer);
     if (historyPocsag) {
-        snprintf(head, sizeof head, "%u F%u", (unsigned)(p.ric & 0x1FFFFFu), p.func & 3u);
+        snprintf(head, sizeof head, "%u F%u %u", (unsigned)(p.ric & 0x1FFFFFu), p.func & 3u,
+                 p.func & 0x80u ? 512u : 1200u); // the speed: bit 7 set by the VFO pager at 512 Bd
         chars = p.chars;
     } else {
-        chars = MSG_ReadText((uint8_t)row.id, cs, text);
+        chars = MSG_ReadText(row.id, cs, text);
         snprintf(head, sizeof head, "FROM %c%c", cs[0], cs[1]);
     }
     UI_PrintStringSmallBold(head, 1, 0, 0);
@@ -7121,19 +7129,21 @@ static NATIVE_CODE(messages) void RenderOpenNative(void)
         UI_PrintStringSmallNormal(part, 1, 0, 1u + line);
     }
     GUI_DisplaySmallest("6:DEL", 1, 50, false, true);
-    if (lines > 4u) {
-        snprintf(head, sizeof head, "%u/%u", plTop + 1u, lines);
+    if (lines > 4u) { // the scroll position: four lines shown, the last one at the end
+        snprintf(head, sizeof head, "%u/%u", plTop + 1u, lines - 3u);
         GUI_DisplaySmallest(head, 52, 50, false, true);
     }
     GUI_DisplaySmallest("EXIT:BACK", 92, 50, false, true);
 }
 
 // MESSAGES and POCSAG pages: the title, rows, fonts and selection of the
-// history pages, newest first; a dotted line marks a new app session. M shows
+// history pages, newest first; a dotted line marks a power-on. M shows
 // the selected entry whole, 6 long asks CLEAR ALL?. The selected row's text
 // has a blank pixel row above and below in its highlight.
 static NATIVE_CODE(messages) void RenderJournalNative(void)
 {
+    if (historyPocsag)
+        gPagerUnread = false; // the POCSAG page shown: no envelope, no flash
     if (msgOpen) {
         RenderOpenNative();
         if (msgOpen) {

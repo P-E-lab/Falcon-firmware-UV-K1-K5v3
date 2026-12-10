@@ -1,5 +1,5 @@
-/* Falcon messages: the messages received by the FMessage app, kept in
- * external flash and shown by the history's MESSAGES page. */
+/* Falcon messages: the messages received by the FMessage app, kept in the
+ * POCSAG journal (app/pocsaglog.h) and shown by the history's MESSAGES page. */
 #ifndef APP_MESSAGES_H
 #define APP_MESSAGES_H
 
@@ -13,14 +13,13 @@
 /* One row of a journal page (MESSAGES, POCSAG): an entry, or a session
  * marker (a dotted line: the app was opened again). */
 typedef struct {
-    uint32_t id;       /* MESSAGES: record slot; POCSAG: journal address  */
+    uint32_t id;       /* its journal address                             */
     bool marker;
     char line[22];     /* its line in the list, 21 characters at most     */
 } MSG_Row_t;
 
 /* Resident: the service handed to apps, and the start of an app session. */
 void MSG_Save(const void *message, unsigned len);
-void MSG_SessionStart(void);
 
 /* Native module "messages" (NATIVE_MESSAGES). MSG_Fetch fills up to count
  * rows from row first (newest first) and returns the number of rows; with
@@ -28,8 +27,8 @@ void MSG_SessionStart(void);
  * and *messages the number of messages listed. */
 uint16_t MSG_Fetch(uint16_t first, MSG_Row_t *rows, uint8_t count, uint16_t selected, uint16_t *ordinal,
                    uint16_t *messages);
-uint8_t MSG_ReadText(uint8_t slot, char *cs, char *text); /* returns the length */
-void MSG_Delete(uint8_t slot);
+uint8_t MSG_ReadText(uint32_t id, char *cs, char *text); /* returns the length */
+void MSG_Delete(uint32_t id);
 void MSG_Clear(void);
 
 #endif

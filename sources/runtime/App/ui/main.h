@@ -44,7 +44,6 @@ void UI_DisplayAudioBar(void);
 void UI_DrawTxAudioBar(uint8_t line);
 #endif
 void DisplayRSSIBar(const bool now);
-void UI_RefreshDualActivity(void);
 bool UI_ScanBlinkVisible(void);
 void UI_MAIN_ClearReceivedCode(void);
 
@@ -54,7 +53,7 @@ void UI_DisplayAudioScope(void);
 void UI_MAIN_TimeSlice500ms(void);
 void UI_DisplayMain(void);
 /* While a VFO scan scans: 0 the whole screen, 1 the scanned VFO's block (dual
- * VFO), 2 its title and frequency only (frequency and band scans). */
+ * VFO), 2 its title and frequency only (frequency scans). */
 enum { UI_SCAN_FULL, UI_SCAN_BLOCK, UI_SCAN_FREQUENCY };
 extern uint8_t gUiScanPartial;
 void UI_DrawMenuEdition(void);

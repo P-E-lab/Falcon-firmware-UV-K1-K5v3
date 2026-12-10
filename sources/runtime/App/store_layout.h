@@ -39,10 +39,10 @@ _Static_assert(STORE_BANK_BASE + STORE_SLOTS * STORE_BANK_SIZE <= STORE_ASSET_BA
 #define STORE_FWA1_MAGIC      0x31415746u /* "FWA1"                           */
 #define STORE_MAGIC           0x32545346u /* "FST2"                           */
 #define STORE_HEADER_OFFSET   0x0020u
-#define STORE_DATA_OFFSET     0x0100u
+#define STORE_DATA_OFFSET     0x0110u
 #define STORE_JOURNAL         0x3F00u     /* first byte after the FWA1 payload */
 #define INSTALL_JOURNAL_MAGIC 0x314A4946u /* "FIJ1", see the installer        */
-#define STORE_MAX_ENTRIES     16u
+#define STORE_MAX_ENTRIES     18u
 #define STORE_MODULE_MAX      0x1000u /* one module fits the overlay RAM  */
 
 #define STORE_ENTRY_RESOURCES 0u /* entry 0; modules use their id    */

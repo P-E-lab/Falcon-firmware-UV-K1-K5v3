@@ -412,85 +412,15 @@ void UI_StatusClear()
     memset(gStatusLine, 0, sizeof(gStatusLine));
 }
 
-// wide_spacing = true: 6 px
-// wide_spacing = false: 4 px
-void GUI_DisplaySmallestDark(const char *pString, uint8_t x, uint8_t y, bool statusbar, bool wide_spacing)
+/* The VFO's two-letter TX/RX label: a white box x 0..10, y 22..28 (frame
+ * buffer pages 2 and 3), the 3x5 letters in black from x 2, y 23. */
+void GUI_DisplayTxRxLabel(const char *label)
 {
-    if (!pString || !*pString)
-        return;
-
-    const uint8_t char_height = 6;
-    const uint8_t char_width = wide_spacing ? 6 : 4;
-
-    uint8_t base_x = x;
-    uint8_t end_x = x;
-
-    uint8_t c;
-    const uint8_t *p = (const uint8_t *)pString;
-
-// Define a local macro to simplify drawing calls
-#define DRAW_PIXEL(px, py, color)                                                                            \
-    if (statusbar)                                                                                           \
-        PutPixelStatus((px), (py), (color));                                                                 \
-    else                                                                                                     \
-        PutPixel((px), (py), (color))
-
-    while ((c = *p++) != '\0') {
-        if (c < 0x20) {
-            end_x += char_width;
-            continue;
-        }
-
-        c -= 0x20;
-
-        // Top line: changed to WHITE (false) for positive mode
-        if (y > 0) {
-            for (uint8_t dx = 0; dx < char_width; dx++) {
-                DRAW_PIXEL(end_x + dx, y - 1, false);
-            }
-        }
-
-        // Background: changed to WHITE (false)
-        for (uint8_t dy = 0; dy < char_height; dy++) {
-            for (uint8_t dx = 0; dx < char_width; dx++) {
-                DRAW_PIXEL(end_x + dx, y + dy, false);
-            }
-        }
-
-        // Letters: changed to BLACK (true)
-        uint8_t glyph[3];
-        FP_Read(gFont3x5[c], glyph, 3);
-        for (uint8_t col = 0; col < 3; col++) {
-            uint8_t pixels = glyph[col];
-            for (uint8_t row = 0; row < 6; row++) {
-                if (pixels & 1) {
-                    uint8_t offset = wide_spacing ? 1 : 0;
-                    DRAW_PIXEL(end_x + col + offset, y + row, true);
-                }
-                pixels >>= 1;
-            }
-        }
-
-        end_x += char_width;
+    for (uint8_t c = 0; c <= 10; ++c) {
+        gFrameBuffer[2][c] &= 0x3Fu; /* y 22..23 */
+        gFrameBuffer[3][c] &= 0xE0u; /* y 24..28 */
     }
-
-    // Vertical border lines: changed to WHITE (false) to blend into the new background
-    for (uint8_t dy = 0; dy <= char_height; dy++) {
-        uint8_t line_y = y + dy - 1;
-        if (line_y < 64) {
-            if (base_x >= 2) {
-                DRAW_PIXEL(base_x - 2, line_y, false);
-            }
-            if (base_x >= 1) {
-                DRAW_PIXEL(base_x - 1, line_y, false);
-            }
-            if (end_x < 128) {
-                DRAW_PIXEL(end_x, line_y, false);
-            }
-        }
-    }
-
-#undef DRAW_PIXEL // Clean up the local macro
+    GUI_DisplaySmallest(label, 2, 23, false, true);
 }
 
 void UI_FormatFrequency(char *text, uint32_t frequency)

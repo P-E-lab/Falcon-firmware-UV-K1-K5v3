@@ -105,6 +105,18 @@ static void BK4819_WriteAGCDefaults(void)
         {BK4819_REG_14, 0x0210}, {BK4819_REG_49, 0x2AB2}, {BK4819_REG_7B, 0x73DC}};
     BK4819_WriteSequence(values, ARRAY_SIZE(values));
 }
+/* The FSK modem's sync word (REG_5A/5B) and FIFO thresholds (REG_5E) as the chip's reset leaves
+ * them: FMessage (before 3.1) and the VFO pager rely on them, and an app may leave others (FMessage:
+ * REG_5E 0x3204, a TX app: sync 0xAAAA). Given back after every app (BK4819_RestoreFsk). */
+static const uint8_t FSK_BOOT_REG[3] = {BK4819_REG_5A, BK4819_REG_5B, 0x5E};
+uint16_t gBK4819_FskBoot[3];
+
+void BK4819_RestoreFsk(void)
+{
+    for (unsigned i = 0; i < 3; i++)
+        BK4819_WriteRegister(FSK_BOOT_REG[i], gBK4819_FskBoot[i]);
+}
+
 void BK4819_Init(void)
 {
     static const uint16_t head[][2] = {
@@ -125,6 +137,8 @@ void BK4819_Init(void)
     gBK4819_GpioOutState = 0x9000;
     BK4819_WriteRegister(BK4819_REG_33, 0x9000);
     BK4819_WriteRegister(BK4819_REG_3F, 0);
+    for (unsigned i = 0; i < 3; i++) /* after the reset: the chip's own values */
+        gBK4819_FskBoot[i] = BK4819_ReadRegister(FSK_BOOT_REG[i]);
 }
 
 

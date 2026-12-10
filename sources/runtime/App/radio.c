@@ -1,3 +1,4 @@
+#include "app/pager.h"
 #include "app/spectrum.h"
 /* Copyright 2025 OURO.SU
  * https://github.com/igimalek
@@ -498,11 +499,20 @@ void RADIO_SelectVfos(void)
     RADIO_SelectCurrentVfo();
 }
 
+/* The receive sub-tone: none on AM, nor on a channel of the list POCSAG (as Ferrite's pager: a
+ * pager transmitter sends none, and one set by mistake would keep the squelch shut). */
+uint8_t RADIO_RxCodeType(const VFO_Info_t *v)
+{
+    return (v->Modulation != MODULATION_FM || PAGER_Channel(v)) ? CODE_TYPE_OFF : v->pRX->CodeType;
+}
+
 void RADIO_SetupRegisters(bool switchToForeground)
 {
     if (APP_MLHoldRx())
         return;
-    BK4819_FilterBandwidth_t Bandwidth = gRxVfo->CHANNEL_BANDWIDTH;
+    // A channel of the list POCSAG is received wide, as Ferrite's and Sonic's pagers: POCSAG's
+    // 4.5 kHz deviation through the narrow filter left the modem nothing (radio, 2026-12-01: 0/2)
+    BK4819_FilterBandwidth_t Bandwidth = PAGER_Channel(gRxVfo) ? BK4819_FILTER_BW_WIDE : gRxVfo->CHANNEL_BANDWIDTH;
 
 #ifdef ENABLE_FEAT_F4HWN_NARROWER
     if (Bandwidth == BK4819_FILTER_BW_NARROW && gSetting_set_nfm == 1) {
@@ -579,7 +589,7 @@ void RADIO_SetupRegisters(bool switchToForeground)
 
     {
         if (gRxVfo->Modulation == MODULATION_FM) { // FM
-            uint8_t CodeType = gRxVfo->pRX->CodeType;
+            uint8_t CodeType = RADIO_RxCodeType(gRxVfo);
             uint8_t Code = gRxVfo->pRX->Code;
 
             switch (CodeType) {
@@ -636,6 +646,8 @@ void RADIO_SetupRegisters(bool switchToForeground)
 
     BK4819_WriteRegister(BK4819_REG_24, 0);
 
+    InterruptMask |= PAGER_Setup(); // POCSAG on the VFO: the modem's sync and end
+
     // enable/disable BK4819 selected interrupts
     BK4819_WriteRegister(BK4819_REG_3F, InterruptMask);
 
@@ -651,6 +663,7 @@ void RADIO_SetupRegisters(bool switchToForeground)
 
 static void RADIO_SetTxParametersEx(bool fm)
 {
+    PAGER_Stop(); // the FSK modem left on would silence the microphone
     BK4819_FilterBandwidth_t Bandwidth = gCurrentVfo->CHANNEL_BANDWIDTH;
 
 #ifdef ENABLE_FEAT_F4HWN_NARROWER

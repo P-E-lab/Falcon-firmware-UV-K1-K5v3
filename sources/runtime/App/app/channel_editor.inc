@@ -1,4 +1,5 @@
 /* One draft, popup and editor shared by the VFO and scan selection pages. */
+#include "apps/app_overlay.h"
 #include "ui/main.h"
 static const char ns_editor_0[] NATIVE_DATA(editor) = "EDIT";
 static const char ns_editor_1[] NATIVE_DATA(editor) = "NEW";
@@ -199,7 +200,7 @@ static void ChannelNameEnd(void)
         ++cursor;
     channelEditor.cursor = cursor;
 }
-static void ChannelNameText(char *text, uint8_t limit)
+NATIVE_CODE(editor) static void ChannelNameText(char *text, uint8_t limit)
 {
     for (uint8_t i = 0; i < limit; ++i) {
         const uint8_t c = channelEditor.name[i];
@@ -207,7 +208,7 @@ static void ChannelNameText(char *text, uint8_t limit)
     }
     text[limit] = 0;
 }
-static void ChannelCursorDot(uint8_t y)
+NATIVE_CODE(editor) static void ChannelCursorDot(uint8_t y)
 {
     PutPixel((channelEditor.band ? 46 : 40) + channelEditor.cursor * 6, y + 5, false);
 }
@@ -279,7 +280,7 @@ static void ChannelReload(uint16_t ch)
         }
     MONITOR_Invalidate();
 }
-static void ChannelDraft(bool creating, bool fromVfo)
+NATIVE_CODE(misc) static void ChannelDraft_N(bool creating, bool fromVfo)
 {
     if (channelEditor.list) {
         ListDraft(creating);
@@ -331,6 +332,13 @@ static void ChannelDraft(bool creating, bool fromVfo)
     channelEditor.nameDefined = EditorNameMask(channelEditor.name, CHANNEL_NAME_LEN);
     ChannelNameEnd();
     gUpdateDisplay = true;
+}
+static void ChannelDraft(bool creating, bool fromVfo)
+{
+    if (APP_NativeBegin(NATIVE_MISC)) {
+        ChannelDraft_N(creating, fromVfo);
+        APP_NativeEnd();
+    }
 }
 static void ListOpenMember(void)
 {

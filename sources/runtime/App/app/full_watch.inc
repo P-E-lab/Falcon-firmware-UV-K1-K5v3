@@ -1,6 +1,8 @@
 /* H4WHN 6.1.0 Full Watch cycle/promotion. Loading uses Sonic's shared
  * channel decoder; standalone scan modes keep their existing engine. */
-static VFO_Info_t gFullWatchPriorityVfo[4];
+/* In the app scratch (the app stack may overwrite it): app_launch drops Full Watch first, and
+ * FullWatchInitialize reloads these from flash at the next cycle. */
+static VFO_Info_t gFullWatchPriorityVfo[4] __attribute__((section(".app_scratch_low"), aligned(4)));
 static VFO_Info_t *gFullWatchForegroundVfo;
 static VFO_Info_t *gFullWatchBackgroundVfo[4];
 static uint8_t gFullWatchCurrentBackground = 0xFFu;
@@ -58,31 +60,56 @@ static void FullWatchInitialize(void)
     }
 }
 
+/* POCSAG on one VFO only, with three priorities or more (a cycle of 600 ms or more, longer than
+ * the 545 ms in which a visit must start for the modem to catch a page's first sync, after its
+ * 480 ms preamble: app/pager.c): that VFO gets a second visit per cycle, right after the other
+ * VFO, so that its visits are at most three positions apart. The position of that visit in the
+ * cycle, 0xFF without it. */
+static uint8_t FullWatchPocsagVisit(uint8_t vfoBIndex)
+{
+    if (gFullWatchBackgroundCount < 3u)
+        return 0xFFu;
+    const uint8_t replacementVfo = FullWatchReplacementVfo();
+    const bool a = PAGER_Channel(replacementVfo == 0 ? gFullWatchForegroundVfo : &gEeprom.VfoInfo[0]);
+    const bool b = PAGER_Channel(replacementVfo == 1 ? gFullWatchForegroundVfo : &gEeprom.VfoInfo[1]);
+    return a == b ? 0xFFu : b ? 1u : vfoBIndex + 1u;
+}
+
 static void FullWatchAlternate(void)
 {
     FullWatchInitialize();
-    const uint8_t count = 2u + gFullWatchBackgroundCount;
     const uint8_t vfoBIndex = 1u + (gFullWatchBackgroundCount + 1u) / 2u;
+    const uint8_t extra = FullWatchPocsagVisit(vfoBIndex);
+    const uint8_t count = 2u + gFullWatchBackgroundCount + (extra != 0xFFu);
     const uint8_t replacementVfo = FullWatchReplacementVfo();
 
     if (gFullWatchSequenceIndex >= count) {
         const bool onVfoB =
             gRxVfo == &gEeprom.VfoInfo[1] || (gRxVfo == gFullWatchForegroundVfo && replacementVfo == 1);
-        gFullWatchSequenceIndex = onVfoB ? vfoBIndex : 0;
+        gFullWatchSequenceIndex = onVfoB ? vfoBIndex + (extra <= vfoBIndex) : 0;
     }
 
     if (++gFullWatchSequenceIndex >= count)
         gFullWatchSequenceIndex = 0;
 
-    if (gFullWatchSequenceIndex == 0 || gFullWatchSequenceIndex == vfoBIndex) {
-        gEeprom.RX_VFO = gFullWatchSequenceIndex == 0 ? 0 : 1;
+    // The position in the cycle without the second POCSAG visit.
+    uint8_t index = gFullWatchSequenceIndex;
+    if (extra != 0xFFu) {
+        if (index == extra)
+            index = extra == 1u ? vfoBIndex : 0;
+        else if (index > extra)
+            index--;
+    }
+
+    if (index == 0 || index == vfoBIndex) {
+        gEeprom.RX_VFO = index == 0 ? 0 : 1;
         gRxVfo =
             gEeprom.RX_VFO == replacementVfo ? gFullWatchForegroundVfo : &gEeprom.VfoInfo[gEeprom.RX_VFO];
         gFullWatchCurrentBackground = 0xFFu;
         return;
     }
 
-    const uint8_t background = gFullWatchSequenceIndex - 1u - (gFullWatchSequenceIndex > vfoBIndex);
+    const uint8_t background = index - 1u - (index > vfoBIndex);
     gEeprom.RX_VFO = replacementVfo;
     gRxVfo = gFullWatchBackgroundVfo[background];
     gFullWatchCurrentBackground = background;

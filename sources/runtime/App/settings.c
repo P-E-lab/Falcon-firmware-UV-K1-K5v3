@@ -144,6 +144,8 @@ static NATIVE_CODE(options) void SETTINGS_InitEEPROMNative(void)
     gEeprom.KEY_LOCK = Data[4] != 0xFF && (Data[4] & 1u);
     gEeprom.SET_NAV = (Data[4] & 0xC0u) == 0x40u;
     gEeprom.FlashlightOnRX = (Data[5] & 0x02) ? true : false;
+    // ChSort: bit 2, unused by Falcon and CHIRP; erased memory means LIST.
+    gEeprom.CH_SORT_NUM = Data[5] != 0xFF && (Data[5] & 0x04);
 #ifdef ENABLE_VOX
     // F4HWN keeps VOX_SWITCH in this byte; Falcon shares it with a legacy bit.
     gEeprom.VOX_SWITCH = Data[5] != 0xFF && (Data[5] & 0x01);
@@ -156,12 +158,17 @@ static NATIVE_CODE(options) void SETTINGS_InitEEPROMNative(void)
     gEeprom.BACKLIGHT_MAX = (Data[0] & 0xF) <= 10 ? (Data[0] & 0xF) : 6;
     gEeprom.BACKLIGHT_MIN = (Data[0] >> 4) < gEeprom.BACKLIGHT_MAX ? (Data[0] >> 4) : 0;
     gEeprom.CHANNEL_DISPLAY_MODE = (Data[1] < 4) ? Data[1] : MDF_NAME_FREQ;
-    if ((Data[2] & 0xF0u) == 0) {
+    // bits 4-5: SSW BIP and SSW range NARROW (4.1.0); never written (0xFF): OFF, NORMAL
+    gSswBip = (Data[2] & 0xD0u) == 0x10u;
+    gSswNarrow = (Data[2] & 0xE0u) == 0x20u;
+    if ((Data[2] & 0xC0u) == 0) {
         gEeprom.RX_MODE = (Data[2] & 4u)   ? ((Data[2] & 8u) ? RX_MODE_ML : RX_MODE_FULL)
                           : (Data[2] & 1u) ? RX_MODE_DUAL
                                            : RX_MODE_SIMPLE;
+        gSingleScope = (Data[2] & 0x0Du) == 0x08u; // SGL SCOPE: 8 without 4 (read as SINGLE before 4.1)
         gEeprom.TONE_1750 = ((Data[2] >> 1) & 0x01u) != 0;
     } else {
+        gSingleScope = false;
         gEeprom.RX_MODE = RX_MODE_SIMPLE;
         gEeprom.TONE_1750 = true;
     }
@@ -392,7 +399,7 @@ bool SETTINGS_InitEEPROM(void)
     return true;
 }
 
-void SETTINGS_LoadCalibration(void)
+NATIVE_CODE(misc) static void SETTINGS_LoadCalibration_N(void)
 {
     //  uint8_t Mic;
 
@@ -456,6 +463,13 @@ void SETTINGS_LoadCalibration(void)
         //      BK4819_WriteRegister(BK4819_REG_3C, gEeprom.BK4819_XTAL_FREQ_HIGH);
     }
 }
+void SETTINGS_LoadCalibration(void)
+{
+    if (APP_NativeBegin(NATIVE_MISC)) {
+        SETTINGS_LoadCalibration_N();
+        APP_NativeEnd();
+    }
+}
 
 uint32_t SETTINGS_FetchChannelFrequency(const uint16_t channel)
 {
@@ -489,7 +503,7 @@ void SETTINGS_FetchChannelName(char *s, const uint16_t channel)
     }
 }
 
-void SETTINGS_FactoryReset(bool bIsAll)
+NATIVE_CODE(misc) static void SETTINGS_FactoryReset_N(bool bIsAll)
 {
     PY25Q16_SectorErase(0x00A000);
     if (bIsAll) {
@@ -518,6 +532,9 @@ void SETTINGS_FactoryReset(bool bIsAll)
     gEeprom.RX_VFO = 0;
     gEeprom.TX_VFO = 0;
     gEeprom.RX_MODE = RX_MODE_SIMPLE;
+    gSingleScope = false;
+    gSswBip = false;
+    gSswNarrow = false;
     gEeprom.METER_CLASSIC = true;
     gEeprom.TONE_1750 = true;
     SETTINGS_SaveChannel(FREQ_CHANNEL, 0, &gEeprom.VfoInfo[0], 2);
@@ -526,6 +543,13 @@ void SETTINGS_FactoryReset(bool bIsAll)
     gScheduleVfoSave = true;
     SETTINGS_SaveVfoIndicesFlush();
     ClearSettings();
+}
+void SETTINGS_FactoryReset(bool bIsAll)
+{
+    if (APP_NativeBegin(NATIVE_MISC)) {
+        SETTINGS_FactoryReset_N(bIsAll);
+        APP_NativeEnd();
+    }
 }
 
 #ifdef ENABLE_FMRADIO
@@ -647,6 +671,7 @@ void SETTINGS_SaveSettings(void)
     State[5] = (gEeprom.FlashlightOnRX ? 0x02 : 0x00);
     State[6] = 0;
 #endif
+    State[5] |= gEeprom.CH_SORT_NUM ? 0x04 : 0;
     State[7] = gEeprom.MIC_SENSITIVITY;
 
     // 0x0E78
@@ -656,8 +681,9 @@ void SETTINGS_SaveSettings(void)
     State[2] = (gEeprom.RX_MODE == RX_MODE_ML     ? 12u
                 : gEeprom.RX_MODE == RX_MODE_FULL ? 4u
                 : gEeprom.RX_MODE == RX_MODE_DUAL ? 1u
+                : gSingleScope                    ? 8u
                                                   : 0u) |
-               (gEeprom.TONE_1750 ? 2u : 0u);
+               (gSswBip ? 0x10u : 0u) | (gSswNarrow ? 0x20u : 0u) | (gEeprom.TONE_1750 ? 2u : 0u);
     State[3] = gEeprom.BATTERY_SAVE;
 
 #ifdef ENABLE_FEAT_F4HWN
@@ -988,3 +1014,12 @@ void SETTINGS_WriteCurrentState(void)
     SaveExtraPriorities();
 }
 #endif
+
+uint8_t POWER_ToIndex(uint8_t power)
+{
+    return power == OUTPUT_POWER_LOW ? 0 : power <= OUTPUT_POWER_HIGH ? power + 4 : power - 2;
+}
+uint8_t POWER_FromIndex(uint8_t index)
+{
+    return index == 0 ? OUTPUT_POWER_LOW : index >= 5 ? index - 4 : index + 2;
+}

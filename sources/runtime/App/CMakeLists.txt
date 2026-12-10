@@ -21,6 +21,7 @@ target_sources(App INTERFACE
     # Main
     app/action.c
     app/fkeys.c
+    app/sscope.c
     app/app.c
     app/common.c
     app/generic.c
@@ -33,6 +34,7 @@ target_sources(App INTERFACE
     frequencies.c
     functions.c
     helper/battery.c
+    helper/idiv.c
     helper/boot.c
     misc.c
     radio.c
@@ -199,6 +201,7 @@ enable_feature(ENABLE_FEAT_F4HWN_RXTX_LOG
 )
 enable_feature(ENABLE_FALCON_MESSAGES
     app/messages.c
+    app/pager.c
     app/pocsaglog.c
 )
 

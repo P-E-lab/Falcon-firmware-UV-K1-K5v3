@@ -625,7 +625,12 @@ static void MAIN_Key_UP_DOWN(bool bKeyPressed, bool bKeyHeld, int8_t Direction)
             return;
         }
 
-        uint16_t Next = NextMemoryByList(Channel, Direction);
+        uint16_t Next;
+        if (gEeprom.CH_SORT_NUM) { // ChSort NUMBER: plain memory order
+            MAIN_SetMemoryStep(Channel, false);
+            Next = RADIO_FindNextChannel(Channel + Direction, Direction, false, gEeprom.TX_VFO);
+        } else
+            Next = NextMemoryByList(Channel, Direction);
         if (Next == 0xFFFF)
             return;
         if (Channel == Next)

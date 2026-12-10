@@ -123,3 +123,50 @@ flash[0xA170:0xA174]=struct.pack('<2H',52,53)
 init_eeprom(count=6000000)
 assert bytes(u.mem_read(eep+prio+4,4))==struct.pack('<2H',MR_MAX,MR_MAX)
 print('PASS untagged legacy bytes do not enable phantom priorities 3/4')
+
+# POCSAG on one VFO only, three priorities or more: that VFO gets a second visit per cycle, right
+# after the other VFO (app/full_watch.inc), so that two of its visits are never more than three
+# positions apart; none with POCSAG on both VFOs or on neither, nor with fewer priorities.
+POCSAG_LIST = 5
+u.mem_write(addr('gListName') + (POCSAG_LIST - 1) * 7, b'POCSAG\0')
+put8(eep + rxmode, 2); put8(eep + txindex, 0)
+for i, ch in enumerate([10, 11]):
+    call('RADIO_InitInfo', eep + vfooff + i * vfosize, ch, 14500000 + ch * 2500); put16(eep + i * 2, ch)
+put32(addr('gRxVfo'), eep + vfooff)
+
+
+def cycle(pocsag, priorities, n=21):
+    for ch in [10, 11, 50, 51, 52, 53]:
+        attrs[ch] = POCSAG_LIST << 8 if ch in pocsag else 0
+    for i in range(4):
+        put16(eep + prio + 2 * i, 50 + i if i < priorities else MR_MAX)
+    call('APP_FullWatchReset'); call('FullWatchInitialize')
+    seen = []
+    for _ in range(n):
+        call('DualVfoAlternate')
+        seen.append(struct.unpack('<H', u.mem_read(get32(addr('gRxVfo')) + save, 2))[0])
+    return seen
+
+
+def period(seen):
+    return next(p for p in range(1, len(seen)) if all(seen[i] == seen[i + p] for i in range(len(seen) - p)))
+
+
+for pocsag, twice in [([11], 11), ([10], 10)]:
+    seen = cycle(pocsag, 4)
+    p = period(seen); one = seen[:p]
+    assert p == 7 and sorted(one) == sorted([10, 11, 11, 50, 51, 52, 53]) or \
+        p == 7 and sorted(one) == sorted([10, 10, 11, 50, 51, 52, 53]), seen
+    at = [i for i, ch in enumerate(seen) if ch == twice]
+    assert max(b - a for a, b in zip(at, at[1:])) <= 4, (pocsag, seen)  # at most three positions between
+print('PASS Full Watch, POCSAG on VFO B (then A) with four priorities: two visits per 7-position cycle, '
+      'at most three positions apart', flush=True)
+seen = cycle([11], 3); at = [i for i, ch in enumerate(seen) if ch == 11]
+assert period(seen) == 6 and max(b - a for a, b in zip(at, at[1:])) <= 3, seen
+for pocsag, priorities in [([10, 11], 4), ([], 4), ([11], 2), ([50], 4)]:
+    seen = cycle(pocsag, priorities)
+    assert period(seen) == 2 + priorities and len(set(seen[:2 + priorities])) == 2 + priorities, (pocsag, seen)
+print('PASS three priorities: 6 positions, B twice; none on both VFOs, neither, two priorities '
+      'or a POCSAG priority: each position once', flush=True)
+for ch in [10, 11, 50, 51, 52, 53]:
+    attrs[ch] = 0

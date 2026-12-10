@@ -10,7 +10,7 @@ def fresh(target):
     flash[:] = b'\xff' * len(flash)
     flash[APPS[0]:APPS[1]] = b'\xa5' * (APPS[1] - APPS[0])      # 64 Apps of any firmware
     flash[0x182000:0x18C000] = b"\x5a" * 0xA000                  # POCSAG journal + MESSAGES spot
-    sim.update(target=target, internal_matches=True, cut_after=None)
+    sim.update(target=target, internal_matches=True, cut_after=None, mark=None)
     reset()
     writes.clear()
     restores.clear()
@@ -61,6 +61,18 @@ sim.update(target=None, internal_matches=False)
 reset(); restores.clear()
 assert run() == 0 and restores == [0] and installed(0)
 print('PASS cleared journal ignored: DFU installs into Main', flush=True)
+
+# DFU over a firmware without multiboot: the marker corrupt (S3 E6). No Main in slot 0: installed there;
+# a Main in slot 0: refused, nothing erased (the runtime's boot halts the same way).
+fresh(None)
+sim.update(mark=3, internal_matches=False)
+assert run() == 0 and restores == [0] and installed(0)
+untouched_outside(0)
+j0 = store_physical(0, STORE_JOURNAL); flash[j0:j0 + 4] = bytes(4)  # cleared by the runtime's first boot
+sim.update(mark=3, internal_matches=False)
+reset(); writes.clear(); restores.clear()
+assert run() == 6 and not writes and not restores
+print('PASS corrupt marker: Main installed when slot 0 holds none, refused when it holds one', flush=True)
 
 # Apps of another firmware in the store bank: refuse before erasing anything.
 fresh(3)

@@ -3,6 +3,7 @@
 
   falcon_slots.py info  [--port P]                  read slot headers 0..4 (read only)
   falcon_slots.py write FILE.bin --slot N [--port P] erase, program and verify slot N (1..4)
+  falcon_slots.py erase --slot N [--port P]          empty firmware slot N (1..4)
   falcon_slots.py apps  [--port P]                  list the installed apps (read only)
   falcon_slots.py app-write FILE.app --slot N [--port P]  replace app slot N (0..63)
   falcon_slots.py app-erase --slot N [--port P]            remove the app of slot N (0..63)
@@ -170,6 +171,11 @@ def cmd_write(radio, slot, path, name, version):
     image = open(path, 'rb').read()
     if not 0 < len(image) <= INT_APP_SIZE:
         raise SystemExit('image size %d out of range' % len(image))
+    # A bare Falcon 4.x runtime (falcon.data.bin) has no modules: the radio then stops on
+    # MODULES MISSING. Only the installer BIN (runtime + external store) may go in a slot.
+    if b'MODULES MISSING' in image:
+        raise SystemExit('%s is a bare runtime without its modules: write the installer BIN '
+                         '(tools/build-local.sh -> firmware/, or build/private/)' % path)
     crc = zlib.crc32(image)
     hdr = struct.pack('<IHHII16s16s16s', SLOT_MAGIC, 1, FLAG_COMMITTED, len(image), crc,
                       name.encode()[:15], version.encode()[:15], b'\0' * 16)
@@ -190,6 +196,15 @@ def cmd_write(radio, slot, path, name, version):
     print('validate: %s, crc %08X (file %08X)' % (status_name(status), radio_crc, crc))
     if status or radio_crc != crc:
         raise SystemExit('slot %d NOT valid' % slot)
+
+
+def cmd_erase(radio, slot):
+    if not 1 <= slot < SLOT_COUNT:
+        raise SystemExit('slot must be 1..4')
+    status = radio.slot_erase(slot)
+    print('erase slot %d: %s' % (slot, status_name(status)))
+    if status:
+        raise SystemExit('erase failed')
 
 
 def app_status_name(s):
@@ -252,7 +267,7 @@ def cmd_app_erase(radio, slot):
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument('action', choices=('info', 'write', 'apps', 'app-write', 'app-erase'))
+    p.add_argument('action', choices=('info', 'write', 'erase', 'apps', 'app-write', 'app-erase'))
     p.add_argument('file', nargs='?')
     p.add_argument('--port')
     p.add_argument('--slot', type=int)
@@ -270,6 +285,10 @@ def main():
         if a.slot is None or not a.file:
             p.error('app-write needs --slot and FILE')
         cmd_app_write(radio, a.slot, a.file)
+    elif a.action == 'erase':
+        if a.slot is None:
+            p.error('erase needs --slot')
+        cmd_erase(radio, a.slot)
     elif a.action == 'app-erase':
         if a.slot is None:
             p.error('app-erase needs --slot')
@@ -279,7 +298,7 @@ def main():
             p.error('write needs --slot and FILE')
         base = os.path.basename(a.file)
         name = a.name or ('Falcon 1K' if base.startswith('Falcon1K') else 'Falcon 4K')
-        m = re.search(r'_v(\d+\.\d+\.\d+)', base)
+        m = re.search(r'[._-]v(\d+\.\d+\.\d+)', base)
         version = a.version or ('v' + m.group(1) if m else 'v0.0.0')
         cmd_write(radio, a.slot, a.file, name, version)
 

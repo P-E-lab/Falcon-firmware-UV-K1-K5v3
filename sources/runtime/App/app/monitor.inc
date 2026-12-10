@@ -203,7 +203,7 @@ static void MonitorRemove(uint32_t f)
         if (MonitorReadFrequency(monitorRefs[i].channel) == f)
             MonitorRemoveIndex(i);
 }
-void MONITOR_ToggleCurrent(void)
+NATIVE_CODE(misc) static void MONITOR_ToggleCurrent_N(void)
 {
     // Memory channels only: an unsaved VFO frequency cannot be monitored.
     if (gCurrentFunction == FUNCTION_TRANSMIT || !IS_MR_CHANNEL(gTxVfo->CHANNEL_SAVE))
@@ -221,6 +221,13 @@ void MONITOR_ToggleCurrent(void)
     SYSTEM_DelayMs(450);
     gRequestDisplayScreen = DISPLAY_MAIN;
     gUpdateDisplay = true;
+}
+void MONITOR_ToggleCurrent(void)
+{
+    if (APP_NativeBegin(NATIVE_MISC)) {
+        MONITOR_ToggleCurrent_N();
+        APP_NativeEnd();
+    }
 }
 static bool MonitorMarkerPresent(uint8_t v, uint32_t f)
 {

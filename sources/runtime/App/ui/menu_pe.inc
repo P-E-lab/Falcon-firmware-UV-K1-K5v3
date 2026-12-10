@@ -209,6 +209,9 @@ static NATIVE_CODE(menu) void MenuOption(int m, int32_t v, char *s)
         case MENU_METER_STYLE:
             strcpy(s, v ? "CLASSIC" : "TINY");
             break;
+        case MENU_CH_SORT:
+            strcpy(s, v ? "NUMBER" : "LIST");
+            break;
         case MENU_SET_VOLUME:
             if (!v)
                 strcpy(s, "OFF");
@@ -325,6 +328,12 @@ static NATIVE_CODE(menu) void MenuOption(int m, int32_t v, char *s)
             break;
         case MENU_TDR:
             FP_CopyString(s, gSubMenu_RXMode[v], sizeof(gSubMenu_RXMode[v]));
+            break;
+        case MENU_SSWBIP:
+            FP_CopyString(s, gSubMenu_OFF_ON[v], sizeof(gSubMenu_OFF_ON[v]));
+            break;
+        case MENU_SSWRNG:
+            FP_CopyString(s, gSubMenu_SSWRNG[v], sizeof(gSubMenu_SSWRNG[v]));
             break;
         case MENU_TONE:
             FP_CopyString(s, gSubMenu_TONE[v], sizeof(gSubMenu_TONE[v]));

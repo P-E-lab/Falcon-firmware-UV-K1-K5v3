@@ -61,3 +61,15 @@ put8(eep + rxmode, 2); put8(addr('g_SquelchLost'), 1)
 for t in range(1004, 1010):
     assert step(t, 0) == 0
 print('PASS Dual mode and an open squelch are never shortened')
+
+# A POCSAG position (app/pager.c: pg.want, its modem set up) keeps its whole visit, as in Dual: a
+# page's preamble must find it there.
+PG = addr('pg')
+setup()
+u.mem_write(PG, bytes(40)); put8(PG, 1)            # want: a POCSAG position, nothing on it
+for t in range(1004, 1010):
+    assert step(t, 0) == 0
+u.mem_write(PG, bytes(40))
+setup()
+assert step(1004, 0) == 0 and step(1005, 0) == 1   # the same quiet reading off POCSAG: left early
+print('PASS a POCSAG position is never left early, even quiet; other quiet positions still are')

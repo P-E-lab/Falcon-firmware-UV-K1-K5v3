@@ -29,9 +29,6 @@
 #include "driver/system.h"
 #include "driver/gpio.h"
 #include "ui/helper.h"
-#ifdef ENABLE_FEAT_F4HWN_K5VIEWER
-#include "k5viewer.h"
-#endif
 
 static const char app_flash_error[] NATIVE_DATA(boot) = "FLASH ERROR";
 static const char app_text_0[] NATIVE_DATA(boot) = "FALCON APPS";
@@ -96,11 +93,6 @@ static KEY_Code_t app_get_key(void)
 #endif
 
     for (;;) {
-#ifdef ENABLE_FEAT_F4HWN_K5VIEWER
-        /* APP_MenuOpen() is modal and does not return to APP_Update(). Keep
-         * serial key injection and the viewer connection alive while waiting. */
-        K5VIEWER_ParseInput();
-#endif
 #if defined(ENABLE_UART) || defined(ENABLE_USB)
         UART_ServiceCommands();
         if (APP_SlotRevision() != slot_revision)
@@ -120,9 +112,6 @@ static KEY_Code_t app_get_key(void)
             continue;
         }
 
-#ifdef ENABLE_FEAT_F4HWN_K5VIEWER
-        K5VIEWER_Update(false);
-#endif
         KEY_Code_t key = KEYBOARD_Poll();
         if (key != KEY_INVALID) {
             SYSTEM_DelayMs(30);
@@ -258,7 +247,7 @@ _Static_assert(APP_MENU_SLOT_COUNT <= APP_USER_SLOT_COUNT,
                "APP_MENU_SLOT_COUNT exceeds the physical app slot count");
 _Static_assert(APP_MENU_SLOT_COUNT <= UINT8_MAX, "app menu slot indexes exceed uint8_t");
 
-static uint8_t app_scan_slots(uint8_t slots[APP_MENU_SLOT_COUNT])
+NATIVE_CODE(boot) static uint8_t app_scan_slots(uint8_t slots[APP_MENU_SLOT_COUNT])
 {
     uint8_t count = 0u;
     for (uint8_t slot = 0; slot < APP_MENU_SLOT_COUNT; slot++) {
@@ -329,9 +318,6 @@ static NATIVE_CODE(boot) uint8_t app_render(const uint8_t *installed_slots, uint
 
     ST7565_BlitStatusLine();
     ST7565_BlitFullScreen();
-#ifdef ENABLE_FEAT_F4HWN_K5VIEWER
-    K5VIEWER_Update(false);
-#endif
 
     return top;
 }
@@ -343,14 +329,6 @@ static NATIVE_CODE(boot) uint8_t app_select(bool wait_release)
     APP_ModalScreenSaverExit();
     BACKLIGHT_TurnOn();
 
-#ifdef ENABLE_FEAT_F4HWN_K5VIEWER
-    /* Detach the modal selector from the key state that triggered F+7. The
-     * normal K5Viewer updater suppresses frames while a key is held; without
-     * clearing this stale state, the selector could never publish its first
-     * frame to the viewer. */
-    gKeyReading0 = KEY_INVALID;
-    gKeyReading1 = KEY_INVALID;
-#endif
 
     /* Apps are installed from UV Studio (0x073x) into physical slots 0..N-1.
      * The radio is a launcher, so list only committed apps while preserving

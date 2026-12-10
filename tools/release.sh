@@ -70,8 +70,7 @@ done
 if [ "$APPS" = 1 ]; then
     step "Falcon apps"
     n=0
-    # POCSAG Scan builds with make.sh.
-    for b in sources/*/*/build.sh sources/pocsagrx/pocsagrx/make.sh; do
+    for b in sources/*/*/build.sh; do
         case "$b" in sources/runtime/* | sources/installer/*) continue ;; esac
         d=$(dirname "$b")
         langs=en

@@ -220,12 +220,12 @@ static const func_t funcs[] = {
     {9, "FREQ MEM"},        {10, "MODE"},          {12, "PTT TOGGLE"},    {13, "WIDE NARROW"},
     {17, "SCANLST UP"},     {18, "SCANLST DOWN"},  {19, "RX MODE"},       {20, "SCAN ALL"},
     {23, "PTT 2"},          {24, "VFO A B"},       {25, "HISTORY"},       {26, "VOX"},
-    {27, "REVERSE FQ"},     {28, "MESSAGES"},      {29, "FMESSAGE"},      {30, "BAND SCAN"},
+    {27, "REVERSE FQ"},     {28, "MESSAGES"},      {29, "FMESSAGE"},      {32, "POCSAG"},
     {0x81, "MEM TO VFO"},   {0x84, "STEP"},        {0x87, "FALCON MODE"},  {0x88, "SQUELCH"},
     {0x89, "BACKLIGHT"},    {0x8E, "LIST SCAN"},   {0x91, "PRIORITY 1"},  {0x92, "PRIORITY 2"},
     {0x93, "PRIORITY 3"},   {0x94, "PRIORITY 4"},  {0x95, "APPS"},        {0x96, "SENTINEL"},
     {0x40, "SENTINEL LIST"}, {0x41, "SENTINEL BAND"}, {0x42, "SENTINEL RANG"}, {0x97, "SPECTRE LIST"},
-    {0x98, "SPECTRE BAND"}, {0x99, "SPECTRE RANGE"}, {31, "SPECTRE VFO"}, {0x9E, "ALL MEM FAST"}, {0x9D, "MONITOR LIST"},
+    {0x98, "SPECTRE BAND"}, {0x99, "SPECTRE RANGE"}, {0x9E, "ALL MEM FAST"}, {0x9D, "MONITOR LIST"},
 };
 #define FUNCS (sizeof funcs / sizeof funcs[0])
 

@@ -1,7 +1,7 @@
 """Execute CHIRP handshake/version methods with serial I/O mocked; no CHIRP UI needed."""
 import ast,logging,types
 from pathlib import Path
-p=Path(__file__).resolve().parents[2]/'chirp/falcon4k.chirp.v4.0.0.py';tree=ast.parse(p.read_text())
+p=Path(__file__).resolve().parents[2]/'chirp/falcon4k.chirp.v4.1.0.py';tree=ast.parse(p.read_text())
 ns={'LOG':logging.getLogger('test'),'errors':types.SimpleNamespace(RadioError=RuntimeError)}
 for name in ['_getstring','_sayhello']:
  node=next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name==name)
@@ -13,8 +13,8 @@ for wire,release in [('FALCON 7.0/4.0','FALCON 4K 4.0.0'),('FALCON 7.0/3.5','FAL
  assert ns['_sayhello'](None)==release,(wire,release)
 cls=next(n for n in tree.body if isinstance(n,ast.ClassDef) and n.name=='UVK5RadioEgzumer')
 model=next(n.value.value for n in cls.body if isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id=='MODEL' for t in n.targets))
-assert model.endswith('Falcon 4K v4.0.0')
-assert 'Firmware : Falcon 4K v4.0.0' in p.read_text()
+assert model.endswith('Falcon 4K v4.1.0')
+assert 'Firmware : Falcon 4K v4.1.0' in p.read_text()
 node=next(n for n in cls.body if isinstance(n,ast.FunctionDef) and n.name=='_version_string')
 tmp={};exec(compile(ast.Module(body=[node],type_ignores=[]),str(p),'exec'),tmp)
 obj=types.SimpleNamespace(FIRMWARE_VERSION='FALCON 4K 3.1.0',_memobj=types.SimpleNamespace(version=types.SimpleNamespace(version='2.3.1.D1')))
