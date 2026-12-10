@@ -477,7 +477,7 @@ FKEYS_FUNCS = [(0xFF, "DEFAULT"), (0, "NONE"), (1, "FLASHLIGHT"), (2, "POWER"), 
                (4, "SCAN"), (6, "FM RADIO"), (8, "LOCK KEYPAD"), (9, "FREQ / MEM"), (10, "MODE"),
                (12, "PTT TOGGLE"), (13, "WIDE / NARROW"), (17, "ScanLst Up"), (18, "ScanLst Down"),
                (19, "RX MODE"), (20, "SCAN ALL"), (23, "PTT 2"), (24, "VFO A/B"), (25, "HISTORY"),
-               (26, "VOX"), (27, "REVERSE FQ"), (28, "MESSAGES"), (29, "FMESSAGE"), (30, "BAND SCAN"), (31, "SPECTRE VFO"),
+               (26, "VOX"), (27, "REVERSE FQ"), (28, "MESSAGES"), (29, "FMESSAGE"), (32, "POCSAG"),
                (0x81, "MEM TO VFO"), (0x84, "STEP"), (0x87, "FALCON MODE"), (0x88, "SQUELCH"),
                (0x89, "BACKLIGHT"), (0x8E, "LIST SCAN"), (0x91, "PRIORITY 1"), (0x92, "PRIORITY 2"),
                (0x93, "PRIORITY 3"), (0x94, "PRIORITY 4"), (0x95, "APPS"), (0x96, "SENTINEL"),
@@ -734,10 +734,10 @@ KEYACTIONS_LIST = ["NONE", "FLASHLIGHT", "POWER", "MONITOR", "SCAN",
                    "MODE", "BL_MIN_TMP_OFF", "PTT", "WIDE / NARROW",
                    "BACKLIGHT", "MUTE", "RxA", "ScanLst Up", "ScanLst Dw",
                    "RXMOD", "SCAN ALL", "RESERVED 21", "RESERVED 22", "PTT 2", "VFO A/B",
-                   "HISTORY", "VOX", "REVERSE FQ", "MESSAGES", "FMESSAGE", "BAND SCAN", "SPECTRE VFO"]
+                   "HISTORY", "VOX", "REVERSE FQ", "MESSAGES", "FMESSAGE", "RESERVED 30", "RESERVED 31", "POCSAG"]
 # Same assignable actions as the v1.0 radio menu; legacy functional actions
 # (1750, BACKLIGHT and RxA) are retained when already assigned.
-KEYACTIONS_SUPPORTED = [0, 1, 2, 3, 4, 6, 8, 9, 10, 12, 13, 17, 18, 19, 20, 23, 24, 25, 26, 27, 28, 29, 30, 31]
+KEYACTIONS_SUPPORTED = [0, 1, 2, 3, 4, 6, 8, 9, 10, 12, 13, 17, 18, 19, 20, 23, 24, 25, 26, 27, 28, 29, 32]
 KEYACTIONS_LEGACY = [7, 14, 16]
 SCAN_SQL_LIST = [f"{v} dbm" for v in range(-130, -52)]
 SCAN_HYS_LIST = [f"{v} dbm" for v in range(9)]
