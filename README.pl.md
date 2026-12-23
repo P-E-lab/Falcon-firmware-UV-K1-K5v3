@@ -2,7 +2,10 @@
 
 [English](README.md) | [Français](README.fr.md) | [Español](README.es.md) | [Русский](README.ru.md) | [Deutsch](README.de.md) | **Polski** | [Italiano](README.it.md)
 
-Firmware dla UV-K1 / K5(v3), wywodzący się z [Sonic](https://github.com/Robby69400/Sonic) i zgodny z [F4HWN](https://github.com/armel/uv-k1-k5v3-firmware-custom) (64 sloty aplikacji).
+Firmware dla UV-K1 / K5(v3), wywodzący się z [Sonic](https://github.com/Robby69400/Sonic) i zgodny z [F4HWN](https://github.com/armel/uv-k1-k5v3-firmware-custom) v7 (64 sloty aplikacji).
+
+> [!WARNING]
+> **Nie instaluj Falcona 4.1.0 i F4HWN v8 w tym samym radiu.** F4HWN v8 zapisuje aplikacje w nowym formacie, w pamięci używanej także przez Falcona: każdy firmware może usunąć aplikacje drugiego, a Falcon może stracić swoje moduły („MODULES MISSING”). F4HWN v7 nie jest tym objęty. Kanały i kalibracja nie są zagrożone.
 
 - Falcon zmienia UV-K1 / K5(v3) w szybki, w pełni funkcjonalny skaner i odbiornik, z narzędziami do znajdowania, śledzenia i dekodowania tego, co jest w eterze. Wszystko pozostaje praktyczne i czytelne.
 - Kanały, listy i pasma można tworzyć i edytować bezpośrednio z klawiatury.
@@ -25,7 +28,7 @@ Firmware dla UV-K1 / K5(v3), wywodzący się z [Sonic](https://github.com/Robby6
   - **FGuide**: przewodnik po klawiszach i skrótach firmware.
   - **FSystemInfo**: informacje systemowe.
   - **FSnake**: otwarte ściany, klawisze 3/7 w obu kierunkach.
-- Instalacja z jednego pliku, multiboot z Sonic i F4HWN (z obsługą aplikacji) oraz dwie edycje: Falcon 4K (4096 kanałów) i Falcon 1K (1024 kanały z własnymi ustawieniami).
+- Instalacja z jednego pliku, multiboot z Sonic i F4HWN do v7 (z obsługą aplikacji) oraz dwie edycje: Falcon 4K (4096 kanałów) i Falcon 1K (1024 kanały z własnymi ustawieniami).
 - Firmware Falcon jest pisany z użyciem Claude Code.
 
 **Instrukcja obsługi (PL): [docs/Falcon_v4.1.0_User_Guide_PL.pdf](docs/Falcon_v4.1.0_User_Guide_PL.pdf)**. Instrukcja każdej wersji jest też dołączona do [Releases](../../releases).

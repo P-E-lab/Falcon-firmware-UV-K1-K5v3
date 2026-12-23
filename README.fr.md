@@ -2,7 +2,10 @@
 
 [English](README.md) | **Français** | [Español](README.es.md) | [Русский](README.ru.md) | [Deutsch](README.de.md) | [Polski](README.pl.md) | [Italiano](README.it.md)
 
-Firmware pour UV-K1 / K5(v3), dérivé de [Sonic](https://github.com/Robby69400/Sonic) et compatible avec [F4HWN](https://github.com/armel/uv-k1-k5v3-firmware-custom) (64 emplacements Apps).
+Firmware pour UV-K1 / K5(v3), dérivé de [Sonic](https://github.com/Robby69400/Sonic) et compatible avec [F4HWN](https://github.com/armel/uv-k1-k5v3-firmware-custom) v7 (64 emplacements Apps).
+
+> [!WARNING]
+> **N'installez pas Falcon 4.1.0 et F4HWN v8 sur la même radio.** F4HWN v8 range ses apps dans un nouveau format, dans une mémoire que Falcon utilise aussi : chaque firmware peut effacer les apps de l'autre, et Falcon peut perdre ses modules (« MODULES MISSING »). F4HWN v7 n'est pas concerné. Les canaux et la calibration ne risquent rien.
 
 - Falcon fait de l'UV-K1 / K5(v3) un scanner et un récepteur rapides et complets, avec les outils pour trouver, suivre et décoder ce qui passe sur les ondes. Tout reste pratique et lisible.
 - Canaux, listes et bandes peuvent être créés et modifiés directement au clavier.
@@ -25,7 +28,7 @@ Firmware pour UV-K1 / K5(v3), dérivé de [Sonic](https://github.com/Robby69400/
   - **FGuide** : guide des touches et raccourcis du firmware.
   - **FSystemInfo** : informations système.
   - **FSnake** : murs ouverts, touches 3/7 pour les deux sens.
-- Installation en un fichier, multiboot avec Sonic et F4HWN (apps acceptées), et deux éditions : Falcon 4K (4096 canaux) et Falcon 1K (1024 canaux avec leurs propres réglages).
+- Installation en un fichier, multiboot avec Sonic et F4HWN jusqu'à la v7 (apps acceptées), et deux éditions : Falcon 4K (4096 canaux) et Falcon 1K (1024 canaux avec leurs propres réglages).
 - Le firmware Falcon est codé avec Claude Code.
 
 **Guide utilisateur (FR) : [docs/Falcon_v4.1.0_User_Guide_FR.pdf](docs/Falcon_v4.1.0_User_Guide_FR.pdf)**. Les guides de chaque version sont aussi joints aux [Releases](../../releases).

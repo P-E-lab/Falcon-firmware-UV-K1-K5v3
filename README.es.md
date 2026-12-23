@@ -2,7 +2,10 @@
 
 [English](README.md) | [Français](README.fr.md) | **Español** | [Русский](README.ru.md) | [Deutsch](README.de.md) | [Polski](README.pl.md) | [Italiano](README.it.md)
 
-Firmware para UV-K1 / K5(v3), derivado de [Sonic](https://github.com/Robby69400/Sonic) y compatible con [F4HWN](https://github.com/armel/uv-k1-k5v3-firmware-custom) (64 slots de apps).
+Firmware para UV-K1 / K5(v3), derivado de [Sonic](https://github.com/Robby69400/Sonic) y compatible con [F4HWN](https://github.com/armel/uv-k1-k5v3-firmware-custom) v7 (64 slots de apps).
+
+> [!WARNING]
+> **No instales Falcon 4.1.0 y F4HWN v8 en la misma radio.** F4HWN v8 guarda sus apps en un formato nuevo, en una memoria que Falcon también usa: cada firmware puede borrar las apps del otro, y Falcon puede perder sus módulos («MODULES MISSING»). F4HWN v7 no está afectado. Los canales y la calibración no corren peligro.
 
 - Falcon convierte el UV-K1 / K5(v3) en un escáner y receptor rápido y completo, con las herramientas para encontrar, seguir y decodificar lo que hay en el aire. Todo sigue siendo práctico y legible.
 - Los canales, listas y bandas se pueden crear y editar directamente desde el teclado.
@@ -25,7 +28,7 @@ Firmware para UV-K1 / K5(v3), derivado de [Sonic](https://github.com/Robby69400/
   - **FGuide**: guía de teclas y atajos del firmware.
   - **FSystemInfo**: información del sistema.
   - **FSnake**: paredes abiertas, teclas 3/7 para ambos sentidos.
-- Instalación en un solo archivo, multiboot con Sonic y F4HWN (apps compatibles) y dos ediciones: Falcon 4K (4096 canales) y Falcon 1K (1024 canales con sus propios ajustes).
+- Instalación en un solo archivo, multiboot con Sonic y F4HWN hasta la v7 (apps compatibles) y dos ediciones: Falcon 4K (4096 canales) y Falcon 1K (1024 canales con sus propios ajustes).
 - El firmware Falcon está programado con Claude Code.
 
 **Guía de usuario (ES): [docs/Falcon_v4.1.0_User_Guide_ES.pdf](docs/Falcon_v4.1.0_User_Guide_ES.pdf)**. La guía de cada versión también se adjunta a las [Releases](../../releases).

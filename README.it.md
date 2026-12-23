@@ -2,7 +2,10 @@
 
 [English](README.md) | [Français](README.fr.md) | [Español](README.es.md) | [Русский](README.ru.md) | [Deutsch](README.de.md) | [Polski](README.pl.md) | **Italiano**
 
-Firmware per UV-K1 / K5(v3), derivato da [Sonic](https://github.com/Robby69400/Sonic) e compatibile con [F4HWN](https://github.com/armel/uv-k1-k5v3-firmware-custom) (64 slot per app).
+Firmware per UV-K1 / K5(v3), derivato da [Sonic](https://github.com/Robby69400/Sonic) e compatibile con [F4HWN](https://github.com/armel/uv-k1-k5v3-firmware-custom) v7 (64 slot per app).
+
+> [!WARNING]
+> **Non installare Falcon 4.1.0 e F4HWN v8 sulla stessa radio.** F4HWN v8 salva le sue app in un nuovo formato, in una memoria usata anche da Falcon: ogni firmware può cancellare le app dell'altro, e Falcon può perdere i suoi moduli ("MODULES MISSING"). F4HWN v7 non è interessato. I canali e la calibrazione non corrono rischi.
 
 - Falcon trasforma l’UV-K1 / K5(v3) in uno scanner e ricevitore veloce e completo, con gli strumenti per trovare, seguire e decodificare ciò che è in onda. Tutto resta pratico e leggibile.
 - Canali, liste e bande si possono creare e modificare direttamente dalla tastiera.
@@ -25,7 +28,7 @@ Firmware per UV-K1 / K5(v3), derivato da [Sonic](https://github.com/Robby69400/S
   - **FGuide**: guida ai tasti e alle scorciatoie del firmware.
   - **FSystemInfo**: informazioni di sistema.
   - **FSnake**: pareti aperte, tasti 3/7 per entrambe le direzioni.
-- Installazione da un solo file, multiboot con Sonic e F4HWN (app supportate), e due edizioni: Falcon 4K (4096 canali) e Falcon 1K (1024 canali con impostazioni proprie).
+- Installazione da un solo file, multiboot con Sonic e F4HWN fino alla v7 (app supportate), e due edizioni: Falcon 4K (4096 canali) e Falcon 1K (1024 canali con impostazioni proprie).
 - Il firmware Falcon è sviluppato con Claude Code.
 
 **Guida utente (IT): [docs/Falcon_v4.1.0_User_Guide_IT.pdf](docs/Falcon_v4.1.0_User_Guide_IT.pdf)**. La guida di ogni versione è allegata anche alle [Releases](../../releases).

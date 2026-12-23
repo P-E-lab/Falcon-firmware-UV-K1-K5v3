@@ -2,7 +2,10 @@
 
 [English](README.md) | [Français](README.fr.md) | [Español](README.es.md) | [Русский](README.ru.md) | **Deutsch** | [Polski](README.pl.md) | [Italiano](README.it.md)
 
-Firmware für UV-K1 / K5(v3), abgeleitet von [Sonic](https://github.com/Robby69400/Sonic) und kompatibel mit [F4HWN](https://github.com/armel/uv-k1-k5v3-firmware-custom) (64 App-Slots).
+Firmware für UV-K1 / K5(v3), abgeleitet von [Sonic](https://github.com/Robby69400/Sonic) und kompatibel mit [F4HWN](https://github.com/armel/uv-k1-k5v3-firmware-custom) v7 (64 App-Slots).
+
+> [!WARNING]
+> **Falcon 4.1.0 und F4HWN v8 nicht auf demselben Funkgerät installieren.** F4HWN v8 speichert seine Apps in einem neuen Format, in einem Speicherbereich, den auch Falcon nutzt: Jede Firmware kann die Apps der anderen löschen, und Falcon kann seine Module verlieren („MODULES MISSING“). F4HWN v7 ist nicht betroffen. Kanäle und Kalibrierung sind nicht gefährdet.
 
 - Falcon macht das UV-K1 / K5(v3) zu einem schnellen, vollwertigen Scanner und Empfänger, mit den Werkzeugen, um zu finden, zu verfolgen und zu dekodieren, was auf Sendung ist. Alles bleibt praktisch und gut lesbar.
 - Kanäle, Listen und Bänder lassen sich direkt über die Tastatur erstellen und bearbeiten.
@@ -25,7 +28,7 @@ Firmware für UV-K1 / K5(v3), abgeleitet von [Sonic](https://github.com/Robby694
   - **FGuide**: Anleitung zu den Tasten und Kurzbefehlen der Firmware.
   - **FSystemInfo**: Systeminformationen.
   - **FSnake**: offene Wände, Tasten 3/7 für beide Richtungen.
-- Installation aus einer einzigen Datei, Multiboot mit Sonic und F4HWN (Apps unterstützt) und zwei Editionen: Falcon 4K (4096 Kanäle) und Falcon 1K (1024 Kanäle mit eigenen Einstellungen).
+- Installation aus einer einzigen Datei, Multiboot mit Sonic und F4HWN bis v7 (Apps unterstützt) und zwei Editionen: Falcon 4K (4096 Kanäle) und Falcon 1K (1024 Kanäle mit eigenen Einstellungen).
 - Die Firmware Falcon wird mit Claude Code programmiert.
 
 **Benutzerhandbuch (DE): [docs/Falcon_v4.1.0_User_Guide_DE.pdf](docs/Falcon_v4.1.0_User_Guide_DE.pdf)**. Das Handbuch jeder Version liegt auch den [Releases](../../releases) bei.
