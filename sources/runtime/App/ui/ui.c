@@ -40,8 +40,6 @@ GUI_DisplayType_t gScreenToDisplay;
 GUI_DisplayType_t gRequestDisplayScreen = DISPLAY_INVALID;
 
 uint8_t gAskForConfirmation;
-bool gAskToSave;
-bool gAskToDelete;
 
 
 void (*UI_DisplayFunctions[])(void) = {
@@ -56,23 +54,25 @@ void (*UI_DisplayFunctions[])(void) = {
 
 static_assert(ARRAY_SIZE(UI_DisplayFunctions) == DISPLAY_N_ELEM);
 
-/* Shown when the external store of the running slot is missing or was
- * overwritten: fonts and screens live there, so this uses its own glyphs. */
+/* Shown when the external store of the running slot is missing, was
+ * overwritten or waits for the pack UV Studio sends after the installation: fonts and screens live there, so this uses its own glyphs. */
 static void DisplayStoreMissing(void)
 {
-    static const char glyphChars[] = "ACDEFGILMNORSTU";
+    static const char glyphChars[] = "ACDEFGILMNORSTUV";
     static const uint8_t glyphs[][5] = {
         {0x1E, 0x05, 0x05, 0x05, 0x1E}, {0x0E, 0x11, 0x11, 0x11, 0x11}, {0x1F, 0x11, 0x11, 0x11, 0x0E},
         {0x1F, 0x15, 0x15, 0x15, 0x11}, {0x1F, 0x05, 0x05, 0x05, 0x01}, {0x0E, 0x11, 0x11, 0x15, 0x1D},
         {0x11, 0x11, 0x1F, 0x11, 0x11}, {0x1F, 0x10, 0x10, 0x10, 0x10}, {0x1F, 0x02, 0x04, 0x02, 0x1F},
         {0x1F, 0x02, 0x04, 0x08, 0x1F}, {0x0E, 0x11, 0x11, 0x11, 0x0E}, {0x1F, 0x05, 0x05, 0x0D, 0x12},
         {0x12, 0x15, 0x15, 0x15, 0x09}, {0x01, 0x01, 0x1F, 0x01, 0x01}, {0x0F, 0x10, 0x10, 0x10, 0x0F},
+        {0x07, 0x08, 0x10, 0x08, 0x07},
     };
-    static const char *const lines[] = {"MODULES MISSING", "REINSTALL FALCON"};
+    static const char *const lines[] = {"MODULES MISSING", "REINSTALL FALCON", "LOADING MODULES", "FROM UV STUDIO"};
+    const unsigned first = STORE_IsMissing() == STORE_WAITS_PACK ? 2u : 0u;
 
     memset(gFrameBuffer, 0, sizeof(gFrameBuffer));
     for (unsigned line = 0; line < 2; line++) {
-        const char *text = lines[line];
+        const char *text = lines[first + line];
         unsigned x = (LCD_WIDTH - strlen(text) * 6u) / 2u;
         for (; *text; text++, x += 6u) {
             const char *g = strchr(glyphChars, *text);
@@ -109,11 +109,8 @@ void GUI_SelectNextDisplay(GUI_DisplayType_t Display)
         gInputBoxIndex = 0;
         INPUTBOX_FrequencyBegin();
         gIsInSubMenu = false;
-        gCssBackgroundScan = false;
 
         gAskForConfirmation = 0;
-        gAskToSave = false;
-        gAskToDelete = false;
 
         HideFKeyIcon();
     }

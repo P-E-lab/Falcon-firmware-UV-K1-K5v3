@@ -25,10 +25,10 @@ EXPECTED = {
     'SCAN': ['PRICH1', 'PRICH2', 'PRICH3', 'PRICH4', 'SQLSCN', 'SQLHYS', 'NoiLvOf', 'MaxRX', 'RxHold', 'ScanPS'],
     'KEYS': ['F1Shrt', 'F1Long', 'F2Shrt', 'F2Long', 'M Long', 'KeyLck', 'SetLck', 'BtnInv'],
     'POWER': ['BatSav', 'BatTxt'],
-    'DISPLAY': ['POnMsg', 'PONSCR', 'LIGHT', 'BLTime', 'BLMin', 'BLMax', 'BLTxRx', 'SetCtr', 'SetInv', 'SetMet', 'PopTim'],
+    'DISPLAY': ['POnMsg', 'PONSCR', 'LIGHT', 'BLTime', 'BLMin', 'BLMax', 'BLTxRx', 'SetCtr', 'SetInv', 'SetMet', 'VFODBM', 'PopTim'],
     'TIMERS': ['TxTOut', 'SetTmr'],
     'AUDIO': ['Mic', 'MicBar', 'SetRxF', 'SetRxA', 'SetRxG', 'SetVol'],
-    'RADIO': ['Sql', 'STE', 'RP STE', 'Roger', 'AUROG', 'Tone', 'VOX', 'RxMode', 'SSWBip', 'SSWRng'],
+    'RADIO': ['Sql', 'STE', 'RP STE', 'Roger', 'AUROG', 'Tone', 'VOX', 'RxMode', 'SSWBip', 'SSWRng', 'AprsRx', 'AprsAk', 'AprsBn'],
     'SERVICE': ['F Lock', 'BatCal', 'BatTyp', 'Reset'],  # FrCali: ENABLE_F_CAL_MENU is off
 }
 

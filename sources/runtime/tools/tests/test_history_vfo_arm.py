@@ -72,7 +72,7 @@ def scan_step():
 def entry(i, freq, mod, bw, code=0, inverse=False):
     # RamHistory: HFreqs, HBlacklisted, code, HTimeS, record (profile + 1 in bits 10..13)
     record = 1 | (((mod | bw << 2) + 1) << 10) | (inverse << 14)
-    u.mem_write(addr('history') + 10 * i, struct.pack('<IBBHH', freq, 0, code, 5, record))
+    u.mem_write(addr('history') + 8 * i, struct.pack('<IHBB', freq, record, code, 5))
 
 
 settings = addr('settings')

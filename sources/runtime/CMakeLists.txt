@@ -76,8 +76,15 @@ target_link_libraries(${EXE_NAME} ${TOOLCHAIN_LINK_LIBRARIES})
 
 if(ENABLE_LTO)
     # Falcon v1.0: extended LTO, preserving the NOR/cache and RAM reflash drivers.
-    target_compile_options(${EXE_NAME} PRIVATE $<$<COMPILE_LANGUAGE:C>:-flto=auto>)
-    target_link_options(${EXE_NAME} PRIVATE -flto=auto -flto-partition=one -Os -nostartfiles)
+    # These six passes only grow the code here (measured one by one); they are needed
+    # at both the compile and the link steps. tools/native-as/as shortens the calls
+    # leaving a native module (8 bytes each instead of the linker's 16).
+    set(FALCON_SIZE_OPTIONS
+        "-B${CMAKE_CURRENT_SOURCE_DIR}/tools/native-as/"
+        -fno-schedule-insns2 -fno-move-loop-invariants -fno-tree-dominator-opts
+        -fno-reorder-blocks -fno-tree-loop-im -fno-rerun-cse-after-loop)
+    target_compile_options(${EXE_NAME} PRIVATE "$<$<COMPILE_LANGUAGE:C>:-flto=auto;${FALCON_SIZE_OPTIONS}>")
+    target_link_options(${EXE_NAME} PRIVATE -flto=auto -flto-partition=one -Os ${FALCON_SIZE_OPTIONS} -nostartfiles)
     set_source_files_properties(
         "${CMAKE_CURRENT_SOURCE_DIR}/App/driver/mb_flash.c"
         "${CMAKE_CURRENT_SOURCE_DIR}/App/driver/py25q16.c"
@@ -129,7 +136,7 @@ endif()
 add_custom_command(
     TARGET ${EXE_NAME}
     POST_BUILD
-    COMMAND ${CMAKE_OBJCOPY} -R .fp_resources -R .native_menu -R .native_editor -R .native_rf -R .native_fm -R .native_vfo -R .native_scan -R .native_plot -R .native_lists -R .native_options -R .native_boot -R .native_menukeys -R .native_menuset -R .native_editkeys -R .native_messages -R .native_scope -R .native_spset -R .native_misc -O binary ${EXE_NAME}.elf ${EXE_NAME}.bin
+    COMMAND ${CMAKE_OBJCOPY} -R .fp_resources -R .native_menu -R .native_editor -R .native_rf -R .native_fm -R .native_vfo -R .native_scan -R .native_plot -R .native_lists -R .native_options -R .native_boot -R .native_menukeys -R .native_menuset -R .native_editkeys -R .native_messages -R .native_scope -R .native_spset -R .native_misc -R .native_apps -O binary ${EXE_NAME}.elf ${EXE_NAME}.bin
     COMMENT "Generating .bin file"
 )
 
@@ -137,7 +144,7 @@ add_custom_command(
 add_custom_command(
     TARGET ${EXE_NAME}
     POST_BUILD
-    COMMAND ${CMAKE_OBJCOPY} -R .fp_resources -R .native_menu -R .native_editor -R .native_rf -R .native_fm -R .native_vfo -R .native_scan -R .native_plot -R .native_lists -R .native_options -R .native_boot -R .native_menukeys -R .native_menuset -R .native_editkeys -R .native_messages -R .native_scope -R .native_spset -R .native_misc -O ihex ${EXE_NAME}.elf ${EXE_NAME}.hex
+    COMMAND ${CMAKE_OBJCOPY} -R .fp_resources -R .native_menu -R .native_editor -R .native_rf -R .native_fm -R .native_vfo -R .native_scan -R .native_plot -R .native_lists -R .native_options -R .native_boot -R .native_menukeys -R .native_menuset -R .native_editkeys -R .native_messages -R .native_scope -R .native_spset -R .native_misc -R .native_apps -O ihex ${EXE_NAME}.elf ${EXE_NAME}.hex
     COMMENT "Generating .hex file"
 )
 

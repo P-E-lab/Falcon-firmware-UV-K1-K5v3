@@ -32,7 +32,7 @@
 #endif
 
 #ifndef USB_NUM_BIDIR_ENDPOINTS
-#define USB_NUM_BIDIR_ENDPOINTS 8
+#define USB_NUM_BIDIR_ENDPOINTS 4
 #endif
 
 typedef enum {

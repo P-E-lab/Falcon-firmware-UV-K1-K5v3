@@ -8,17 +8,24 @@
  *
  *   virtual 0x0000..0x3FFF -> the F4HWN v7 asset zone of the slot
  *                             0x1CA000 + slot * 16 KiB (standard v7 location)
- *   virtual 0x4000..0xFFFF -> a 48 KiB bank in the v7 Apps reserve
- *                             0x18C000 + slot * 48 KiB (Apps slots 69..98),
- *                             after the POCSAG journal (0x182000, 32 KiB)
- *                             and the 8 KiB kept for MESSAGES (0x18A000)
+ *   virtual 0x4000..0xFFFF -> a 48 KiB bank in the high region of the app
+ *                             pool, 0x18C000 + slot * 48 KiB: 12 pages, which
+ *                             a header page of the pool declares as taken
+ *                             (apps/app_overlay.h, APP_DeclareStore)
+ *
+ * The two zones are written by different hands: the installer brings the bank
+ * with the runtime; the asset zone comes after, sent by UV Studio as the asset
+ * pack of the firmware file (tools/build_payload.py), so that the installer,
+ * bounded by the internal flash, does not carry it.
  *
  * Virtual layout:
- *   0x0000  FWA1 header (32 B), v7 asset-pack compatible; its payload is the
- *           asset-zone part of the store, up to STORE_JOURNAL
- *   0x0020  store header + directory (entry 0 = resources, 1.. = modules)
- *   0x0100  entries, 4-byte aligned, never crossing a zone boundary
- *   0x3F00  installer journal (outside the FWA1 payload)
+ *   0x0000  FWA1 header (32 B); its payload is the rest of the asset zone
+ *   0x0020  entries
+ *   0x4000  store header + directory (entry 0 = resources, 1.. = modules)
+ *   0x4100  entries. The module "apps", which receives the asset pack, is
+ *           always here: it works before the asset zone is written.
+ *   0xFF00  installer journal
+ * Entries are 4-byte aligned and never cross a zone boundary.
  *
  * Entry CRCs and the runtime binding use the PY32 hardware CRC unit
  * (CRC-32/MPEG-2 over little-endian 32-bit words), so loading costs no CPU. */
@@ -29,7 +36,7 @@
 
 #define STORE_ASSET_BASE 0x1CA000u /* v7 asset zone of slot 0          */
 #define STORE_ASSET_SIZE 0x4000u   /* 16 KiB per firmware slot         */
-#define STORE_BANK_BASE  0x18C000u /* Apps reserve, slots 69..98       */
+#define STORE_BANK_BASE  0x18C000u /* app pool, high region            */
 #define STORE_BANK_SIZE  0xC000u   /* 48 KiB per firmware slot         */
 #define STORE_SIZE       (STORE_ASSET_SIZE + STORE_BANK_SIZE)
 #define STORE_SLOTS      5u
@@ -37,12 +44,13 @@ _Static_assert(STORE_BANK_BASE + STORE_SLOTS * STORE_BANK_SIZE <= STORE_ASSET_BA
                "store banks end before the v7 asset zones");
 
 #define STORE_FWA1_MAGIC      0x31415746u /* "FWA1"                           */
-#define STORE_MAGIC           0x32545346u /* "FST2"                           */
-#define STORE_HEADER_OFFSET   0x0020u
-#define STORE_DATA_OFFSET     0x0110u
-#define STORE_JOURNAL         0x3F00u     /* first byte after the FWA1 payload */
+#define STORE_MAGIC           0x33545346u /* "FST3"                           */
+#define STORE_PACK_OFFSET     0x0020u     /* first byte after the FWA1 header */
+#define STORE_HEADER_OFFSET   0x4000u     /* start of the bank                */
+#define STORE_DATA_OFFSET     0x4100u
+#define STORE_JOURNAL         0xFF00u     /* last page of the bank            */
 #define INSTALL_JOURNAL_MAGIC 0x314A4946u /* "FIJ1", see the installer        */
-#define STORE_MAX_ENTRIES     18u
+#define STORE_MAX_ENTRIES     20u
 #define STORE_MODULE_MAX      0x1000u /* one module fits the overlay RAM  */
 
 #define STORE_ENTRY_RESOURCES 0u /* entry 0; modules use their id    */

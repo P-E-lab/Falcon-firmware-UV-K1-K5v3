@@ -9,7 +9,7 @@ from harness import *
 from PIL import Image
 
 SECTOR = 0x1000
-BASE, SECTORS = 0x182000, 8
+BASE, SECTORS = 0x182000, 6
 
 
 def program(a, p, n, *unused):
@@ -97,7 +97,7 @@ c = chain()
 rics = [ric_of(a) for a in c]
 assert rics[0] == 12599 and rics == list(range(12599, 12599 - len(rics), -1)), rics[:5]
 used = sum(1 for s in range(SECTORS) if flash[BASE + s * SECTOR:BASE + s * SECTOR + 4] == b'PLG1')
-assert used == SECTORS and 330 < len(rics) < 400, (used, len(rics))  # 79 B a 49-character page
+assert used == SECTORS and 240 < len(rics) < 300, (used, len(rics))  # 79 B a 49-character page
 print('PASS 2600 pages: the oldest sector erased in turn, %d kept, chain in order across %d sectors'
       % (len(rics), SECTORS), flush=True)
 

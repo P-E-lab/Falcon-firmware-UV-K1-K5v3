@@ -23,6 +23,7 @@
 #endif
 
 #include "app/generic.h"
+#include "app/aprs.h"
 #include "app/menu.h"
 #include "app/app.h"
 #include "app/action.h"
@@ -142,7 +143,11 @@ static const uint8_t menuLimits[MENU_LAST_ID + 1] = {
     [MENU_TOT] = 180,
     [MENU_TDR] = ARRAY_SIZE(gSubMenu_RXMode),
     [MENU_SSWBIP] = ARRAY_SIZE(gSubMenu_OFF_ON),
+    [MENU_VFO_DBM] = ARRAY_SIZE(gSubMenu_OFF_ON),
     [MENU_SSWRNG] = ARRAY_SIZE(gSubMenu_SSWRNG),
+    [MENU_APRS] = ARRAY_SIZE(gSubMenu_OFF_ON),
+    [MENU_APRS_ACK] = ARRAY_SIZE(gSubMenu_OFF_ON),
+    [MENU_APRS_BCN] = ARRAY_SIZE(gSubMenu_OFF_ON),
     [MENU_METER_STYLE] = 2,
     [MENU_CH_SORT] = 2,
     [MENU_SET_VOLUME] = 64,
@@ -293,6 +298,14 @@ static NATIVE_CODE(menuset) void MenuAcceptSettingNative(void)
             gSswNarrow = gSubMenuSelection != 0;
             break;
 
+#ifdef ENABLE_FEAT_F4HWN_APRS
+        case MENU_APRS:
+        case MENU_APRS_ACK:
+        case MENU_APRS_BCN:
+            APRS_SetOption(1u << (UI_MENU_GetCurrentMenuId() - MENU_APRS), gSubMenuSelection != 0);
+            return; // saved on its own
+#endif
+
         case MENU_TONE:
             gEeprom.TONE_1750 = (gSubMenuSelection != 0);
             break;
@@ -371,7 +384,6 @@ static NATIVE_CODE(menuset) void MenuAcceptSettingNative(void)
         case MENU_DEL_CH:
             SETTINGS_UpdateChannel(gSubMenuSelection, NULL, false);
             gVfoConfigureMode = VFO_CONFIGURE_RELOAD;
-            gFlagResetVfos = true;
             return;
 
         case MENU_MEM_CH:
@@ -379,7 +391,6 @@ static NATIVE_CODE(menuset) void MenuAcceptSettingNative(void)
             gEeprom.MrChannel[gEeprom.TX_VFO] = gSubMenuSelection;
             gRequestSaveChannel = 2;
             gVfoConfigureMode = VFO_CONFIGURE_RELOAD;
-            gFlagResetVfos = true;
             return;
 
         case MENU_MEM_NAME:
@@ -425,7 +436,6 @@ static NATIVE_CODE(menuset) void MenuAcceptSettingNative(void)
                 gSubMenuSelection == MR_CHANNELS_LIST + 1 ? 51 : gSubMenuSelection;
             SETTINGS_UpdateChannel(gTxVfo->CHANNEL_SAVE, gTxVfo, true);
             gVfoConfigureMode = VFO_CONFIGURE;
-            gFlagResetVfos = true;
             return;
 
 
@@ -439,7 +449,6 @@ static NATIVE_CODE(menuset) void MenuAcceptSettingNative(void)
             gTxVfo->Compander = gSubMenuSelection;
             SETTINGS_UpdateChannel(gTxVfo->CHANNEL_SAVE, gTxVfo, true);
             gVfoConfigureMode = VFO_CONFIGURE;
-            gFlagResetVfos = true;
             return;
 
 
@@ -695,6 +704,14 @@ static NATIVE_CODE(menuset) void MenuShowCurrentSettingNative(void)
         case MENU_SSWRNG:
             gSubMenuSelection = gSswNarrow;
             break;
+
+#ifdef ENABLE_FEAT_F4HWN_APRS
+        case MENU_APRS:
+        case MENU_APRS_ACK:
+        case MENU_APRS_BCN:
+            gSubMenuSelection = gAprsOptions >> (UI_MENU_GetCurrentMenuId() - MENU_APRS) & 1u;
+            break;
+#endif
 
         case MENU_TONE:
             gSubMenuSelection = gEeprom.TONE_1750 ? 1 : 0;

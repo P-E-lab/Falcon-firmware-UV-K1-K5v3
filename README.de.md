@@ -1,11 +1,11 @@
-# Falcon v4.1.0
+# Falcon v5.0.0
 
 [English](README.md) | [Français](README.fr.md) | [Español](README.es.md) | [Русский](README.ru.md) | **Deutsch** | [Polski](README.pl.md) | [Italiano](README.it.md)
 
-Firmware für UV-K1 / K5(v3), abgeleitet von [Sonic](https://github.com/Robby69400/Sonic) und kompatibel mit [F4HWN](https://github.com/armel/uv-k1-k5v3-firmware-custom) v7 (64 App-Slots).
+Firmware für UV-K1 / K5(v3), abgeleitet von [Sonic](https://github.com/Robby69400/Sonic) und kompatibel mit [F4HWN](https://github.com/armel/uv-k1-k5v3-firmware-custom) v8.
 
 > [!WARNING]
-> **Falcon 4.1.0 und F4HWN v8 nicht auf demselben Funkgerät installieren.** F4HWN v8 speichert seine Apps in einem neuen Format, in einem Speicherbereich, den auch Falcon nutzt: Jede Firmware kann die Apps der anderen löschen, und Falcon kann seine Module verlieren („MODULES MISSING“). F4HWN v7 ist nicht betroffen. Kanäle und Kalibrierung sind nicht gefährdet.
+> Falcon 5.0 nutzt den App-Speicher von F4HWN v8. Nicht zusammen mit F4HWN v7 oder Falcon 4.x auf einem Funkgerät behalten: sie würden sich gegenseitig die Apps löschen. Nach der Installation alle Apps mit UV Studio neu installieren.
 
 - Falcon macht das UV-K1 / K5(v3) zu einem schnellen, vollwertigen Scanner und Empfänger, mit den Werkzeugen, um zu finden, zu verfolgen und zu dekodieren, was auf Sendung ist. Alles bleibt praktisch und gut lesbar.
 - Kanäle, Listen und Bänder lassen sich direkt über die Tastatur erstellen und bearbeiten.
@@ -14,11 +14,13 @@ Firmware für UV-K1 / K5(v3), abgeleitet von [Sonic](https://github.com/Robby694
 - Scan direkt aus dem VFO: Long * scannt die Liste des Kanals, F + * scannt alle Kanäle in FastScan, mit A und B im Frequenzmodus scannt Long * den Bereich zwischen ihnen.
 - Spectrum und Sentinel scannen Listen, Bänder oder Bereiche, mit einem Verlauf von bis zu 200 Erkennungen und Blacklists; Spectrum bietet zusätzlich einen Wasserfall (Taste 8) und einen Zoom um den letzten Empfang (Taste 4). Bänder lassen sich in vier Presets gruppieren, mit den Tasten 1 und 3 aufrufen und mit Taste 7 speichern (auch in CHIRP einstellbar).
 - SKIP MEM (Taste 7) blendet in Spectrum und Sentinel die bereits gespeicherten Frequenzen aus, um neue Frequenzen zu finden.
-- Integrierter POCSAG-Decoder mit automatischer Erkennung 512 / 1200 Bd: bis zu 25 Pager-Frequenzen in einer Speicherliste namens POCSAG, dann eine davon im VFO abhören oder die Liste mit Long * scannen. Nachrichten bis 230 Zeichen, etwa 120 im Verlauf gespeichert (450 zu 40 Zeichen), auch nach dem Ausschalten. LED, Piepton und Umschlag beim Empfang, Kurzbefehl F1 / F2 / M Long zu den POCSAG-Nachrichten; funktioniert in Single, Dual und Full Watch.
+- Integrierter POCSAG-Decoder mit automatischer Erkennung 512 / 1200 Bd: bis zu 25 Pager-Frequenzen in einer Speicherliste namens POCSAG, dann eine davon im VFO abhören oder die Liste mit Long * scannen. Nachrichten bis 230 Zeichen, etwa 80 im Verlauf gespeichert (330 zu 40 Zeichen), auch nach dem Ausschalten. LED, Piepton und Umschlag beim Empfang, Kurzbefehl F1 / F2 / M Long zu den POCSAG-Nachrichten; funktioniert in Single, Dual und Full Watch.
 - Menüoption ChSort: die VFO-Speicher nach Liste oder nach CHIRP-Nummer durchblättern.
+- APRS, in der APRS-App von F4HWN v8 und im Hintergrund auf dem VFO, standardmäßig alles OFF. Menü AprsRx: APRS-Empfang im Hintergrund. Menü AprsAk: automatische Bestätigung der an Ihr Rufzeichen gesendeten Nachrichten (das Funkgerät sendet von selbst). Menü AprsBn: automatische Bake, nur auf der TX-Frequenz, auf der sie auf ON gestellt wurde.
+- Menü VFODBM: in DUAL der Pegel jedes VFO in dBm zwischen den beiden VFOs.
 - Übersichtliche Bildschirme, mit einer Seite Keys Infos auf F (#), die auflistet, was jede Taste auf dem aktuellen Bildschirm tut.
-- Falcon-Apps (App-API-Level 4, kompatibel mit F4HWN v7):
-  - **FKeys**: belegt die langen und F+-Tasten des VFO-Bildschirms neu. Ein Preset wählen (FALCON, F4HWN oder SONIC) oder jede Taste selbst festlegen; die CHIRP-Treiber 4.1.0 können dieselbe Tastentabelle bearbeiten.
+- Falcon-Apps (App-API-Level 5, kompatibel mit F4HWN v8):
+  - **FKeys**: belegt die langen und F+-Tasten des VFO-Bildschirms neu. Ein Preset wählen (FALCON, F4HWN oder SONIC) oder jede Taste selbst festlegen; die CHIRP-Treiber 5.0.0 können dieselbe Tastentabelle bearbeiten.
   - **FMessage**: FSK-Textnachrichten mit 64 Zeichen zwischen Funkgeräten.
     - Die Nachrichten werden im Funkgerät gespeichert und lassen sich vom VFO (Kurzbefehl MESSAGES) oder aus der App öffnen.
     - Anrufe mit einer Melodie, die verrät, wer ruft, und Anzeige der Funkgeräte, auf denen die App geöffnet ist (Melodie und Rufzeichen in FMessageOption einstellbar).
@@ -28,12 +30,12 @@ Firmware für UV-K1 / K5(v3), abgeleitet von [Sonic](https://github.com/Robby694
   - **FGuide**: Anleitung zu den Tasten und Kurzbefehlen der Firmware.
   - **FSystemInfo**: Systeminformationen.
   - **FSnake**: offene Wände, Tasten 3/7 für beide Richtungen.
-- Installation aus einer einzigen Datei, Multiboot mit Sonic und F4HWN bis v7 (Apps unterstützt) und zwei Editionen: Falcon 4K (4096 Kanäle) und Falcon 1K (1024 Kanäle mit eigenen Einstellungen).
+- Installation aus einer einzigen Datei, Multiboot mit Sonic und F4HWN v8 (Apps unterstützt) und zwei Editionen: Falcon 4K (4096 Kanäle) und Falcon 1K (1024 Kanäle mit eigenen Einstellungen).
 - Die Firmware Falcon wird mit Claude Code programmiert.
 
-**Benutzerhandbuch (DE): [docs/Falcon_v4.1.0_User_Guide_DE.pdf](docs/Falcon_v4.1.0_User_Guide_DE.pdf)**. Das Handbuch jeder Version liegt auch den [Releases](../../releases) bei.
+**Benutzerhandbuch (DE): [docs/Falcon_v5.0.0_User_Guide_DE.pdf](docs/Falcon_v5.0.0_User_Guide_DE.pdf)**. Das Handbuch jeder Version liegt auch den [Releases](../../releases) bei.
 
-**Kompatibilität (4.1.0):** ab Falcon 3.x gilt weiterhin die Regel der 4.0.0: V4 ändert die Aufteilung des externen Speichers, daher wechseln alle auf einem Funkgerät im Multiboot installierten Falcon-Firmwares gemeinsam auf V4. Ab 4.0.0 bleiben Kanäle und Einstellungen erhalten. Das POCSAG-Journal enthält jetzt auch die FMessage-Nachrichten: alle Falcon-Slots eines Funkgeräts gemeinsam auf 4.1.0 bringen; die unter 4.0.0 empfangenen Nachrichten werden nicht übernommen. FMessage, FMessageOption, FKeys und FGuide auf 4.1.0 aktualisieren und die CHIRP-Treiber 4.1.0 verwenden.
+**Kompatibilität (5.0.0):** Falcon 5.0 nutzt den App-Speicher von F4HWN v8. Alle Apps müssen neu installiert werden, und Falcon 5.0 teilt sich ein Funkgerät nicht mehr mit F4HWN v7 oder Falcon 4.x: F4HWN v8 als Hauptfirmware verwenden. Ab 4.x bleiben Kanäle, Einstellungen und Kalibrierung erhalten; die gespeicherten Nachrichten gehen verloren. Die CHIRP-Treiber 5.0.0 verwenden.
 
 ## Bildschirmfotos
 
@@ -50,21 +52,21 @@ Falcon-Bildschirme, der Reihe nach:
 
 ## Inhalt
 
-- `firmware/f4hwn.falcon-4k.v4.1.0.bin`: Firmware und automatischer All-in-one-Installer (4.1.0: POCSAG-Decoder, SGL SCOPE, Band-Presets, ChSort, SKIP MEM, CPU-Schlaf, App-API-Level 4, 30 Listen; vollständiges Changelog auf der ersten Seite des Benutzerhandbuchs). Der Dateiname ergibt „Falcon 4k“ in der Multiboot-Liste von UV Studio.
-- `firmware/f4hwn.falcon-1k.v4.1.0.bin`: Falcon 1K, dieselbe Version mit 1024 Kanälen in den Einstellungen des eigenen Slots (F4HWN-Aufteilung). Im Multiboot mit Sonic 4K behält jede ihre eigenen Einstellungen und Kanäle. Falcon 4K teilt seine 4096 Kanäle mit Sonic 4K.
-- `Falcon apps/FGuide.app`: Falcon-Tastenreferenz im Funkgerät (10 Abschnitte, auf Englisch), Version 4.1.0 für Falcon 4.1.0.
+- `firmware/f4hwn.falcon-4k.v5.0.0.bin`: Firmware und automatischer All-in-one-Installer (5.0.0: F4HWN v8 apps, APRS, VFODBM, API 5; vollständiges Changelog auf der ersten Seite des Benutzerhandbuchs). Der Dateiname ergibt „Falcon 4k“ in der Multiboot-Liste von UV Studio.
+- `firmware/f4hwn.falcon-1k.v5.0.0.bin`: Falcon 1K, dieselbe Version mit 1024 Kanälen in den Einstellungen des eigenen Slots (F4HWN-Aufteilung). Im Multiboot mit Sonic 4K behält jede ihre eigenen Einstellungen und Kanäle. Falcon 4K teilt seine 4096 Kanäle mit Sonic 4K.
+- `Falcon apps/FGuide.app`: Falcon-Tastenreferenz im Funkgerät (10 Abschnitte, auf Englisch), Version 5.0.0 für Falcon 5.0.0.
 - `Falcon apps/FSystemInfo.app`: Falcon-Systeminformationen (Firmware, Speicher, Stack, Akku, Identität).
 - `Falcon apps/FCatch.app`: Close-Call-Erfassung naher Sender, mit Ton, Name des Speicherkanals, Wahl VHF / UHF / VHF+UHF, Frequenzsperre (SK2) und einem gespeicherten Verlauf mit 17 Einträgen (Falcon 3.1.1 oder neuer).
-- `Falcon apps/FKeys.app`: FKeys 4.1.0, belegt die langen und F+-Tasten des VFO-Bildschirms neu (Presets FALCON, F4HWN, SONIC oder eigene).
+- `Falcon apps/FKeys.app`: FKeys 5.0.0, belegt die langen und F+-Tasten des VFO-Bildschirms neu (Presets FALCON, F4HWN, SONIC oder eigene).
 - `Falcon apps/FirstAid.app`: Erste-Hilfe-Schritte (ERC 2025) und HLW-Metronom.
 - `Falcon apps/FSurvival.app`: Überlebenstipps und SOS-Lampenbake.
 - `Falcon apps/FMorse.app`: Morsenachrichten per Licht oder Funk (früher Morse).
 - `Falcon apps/FSnake.app`: Snake-Spiel (früher Snake F).
 - `Falcon apps/Translations`: FirstAid und FSurvival auf Französisch (FR), Spanisch (ES) und Polnisch (PL).
-- `Falcon apps/FMessage.app` und `Falcon apps/FMessageOption.app`: Nachrichten zwischen Funkgeräten (FMessage 4.1.0) und ihre Einstellungen („FMessOption“ in der App-Liste). Beide installieren.
+- `Falcon apps/FMessage.app` und `Falcon apps/FMessageOption.app`: Nachrichten zwischen Funkgeräten (FMessage 5.0.0) und ihre Einstellungen („FMessOption“ in der App-Liste). Beide installieren.
 - `F4WHN apps`: die 46 verfügbaren offiziellen F4HWN-Apps (Version 6.3.0), optional.
-- `chirp/falcon4k.chirp.v4.1.0.py`: CHIRP-Treiber für Falcon 4K, mit den vier Prioritätskanälen, SetRxG und den Kurzbefehlen REVERSE FQ, MESSAGES, FMESSAGE und POCSAG, den Band-Presets, 30 Listen, den Menüs SCAN und DISPLAY und der Tastentabelle von FKeys.
-- `chirp/falcon1k.chirp.v4.1.0.py`: CHIRP-Treiber für Falcon 1K (Speicher 995 bis 1024: die Bänder). Er akzeptiert nur Falcon 1K 4.1; jeder Treiber lehnt die andere Edition ab.
+- `chirp/falcon4k.chirp.v5.0.0.py`: CHIRP-Treiber für Falcon 4K, mit den vier Prioritätskanälen, SetRxG und den Kurzbefehlen REVERSE FQ, MESSAGES, FMESSAGE und POCSAG, den Band-Presets, 30 Listen, den Menüs SCAN und DISPLAY und der Tastentabelle von FKeys.
+- `chirp/falcon1k.chirp.v5.0.0.py`: CHIRP-Treiber für Falcon 1K (Speicher 995 bis 1024: die Bänder). Er akzeptiert nur Falcon 1K 4.x / 5.0; jeder Treiber lehnt die andere Edition ab.
 - `sources/runtime`: vollständige Quellen der Firmware, Treiber und eingebettete Abhängigkeiten.
 - `sources/installer`: Quellen des temporären Installers (er nutzt die Treiber aus `sources/runtime`).
 - `sources/fguide`, `sources/fsysteminfo`: Quellen von FGuide und FSystemInfo.
@@ -77,15 +79,15 @@ Falcon-Bildschirme, der Reihe nach:
 
 ## Installation
 
-Eine Version von UVStudio verwenden, die die 64 App-Slots unterstützt.
+Eine Version von UVStudio verwenden, die F4HWN v8 unterstützt.
 
-Um die Hauptfirmware zu behalten: diese Firmware starten, in UVStudio Firmware Slots öffnen, die BIN in einen freien Slot 1 bis 4 schreiben, dann mit gedrückter MENU-Taste neu starten, um diesen Slot zu wählen.
+Falcon 5.0 wird von F4HWN v7 oder v8 im Hauptslot aus installiert. Ein Funkgerät nur mit Falcon 4.x oder 3.x kann es nicht installieren: zuerst F4HWN v8 in den Hauptslot bringen.
 
-Um die Hauptfirmware zu ersetzen: Firmware Flash / DFU mit derselben BIN verwenden.
+F4HWN starten, in UV Studio Firmware Slots öffnen, den alten Falcon-Slot löschen, falls vorhanden, f4hwn.falcon-4k.v5.0.0.bin (Falcon 1K: f4hwn.falcon-1k.v5.0.0.bin) in einen freien Slot 1 bis 4 schreiben, ausschalten, Falcon starten und das Ende der automatischen Installation abwarten.
 
-Beim ersten Start den Installationsbildschirm „FALCON v4.1.0“ und „Powering Up“ seine Arbeit bis zum automatischen Neustart beenden lassen. Während der Installation den Strom nicht unterbrechen; eine unterbrochene Installation wird beim nächsten Start im selben Slot fortgesetzt. Kein Klick auf „Install assets“ nötig.
+Beim ersten Start den Installationsbildschirm „FALCON v5.0.0“ und „Powering Up“ seine Arbeit bis zum automatischen Neustart beenden lassen. Während der Installation den Strom nicht unterbrechen; eine unterbrochene Installation wird beim nächsten Start im selben Slot fortgesetzt. Zeigt Falcon „LOADING MODULES / FROM UV STUDIO“, UV Studio verbunden lassen, bis das Funkgerät neu startet.
 
-Zeigt der Installationsbildschirm `S 04 E 10`, wurde die Installation abgelehnt, ohne etwas zu löschen: der Falcon-Bereich enthält Apps, die von einer anderen Firmware geschrieben wurden (App-Slots 69 bis 98 einer künftigen F4HWN). PTT drücken, um die Hauptfirmware wiederherzustellen.
+Zeigt der Installationsbildschirm `S 04 E 10`, wurde die Installation abgelehnt, ohne etwas zu löschen: der Falcon-Bereich enthält Apps, die von einer anderen Firmware geschrieben wurden. PTT drücken, um die Hauptfirmware wiederherzustellen.
 
 Zeigt Falcon „MODULES MISSING / REINSTALL FALCON“, wurden seine Module im externen Speicher gelöscht oder ersetzt: dieselbe BIN erneut schreiben.
 
@@ -94,7 +96,7 @@ Die Apps (die aus `Falcon apps` und `F4WHN apps`) werden getrennt über den Reit
 ## Speicheraufteilung
 
 - Interner Flash: der Kern der Firmware.
-- Externer Speicher, pro Firmware-Slot: die Codemodule (bei Bedarf in 4 KB RAM geladen, per DMA gelesen und von der Hardware-CRC geprüft; ein Modul kann den Flash schreiben oder ein anderes Modul aufrufen und wird vor der Rückkehr neu geladen) und die Ressourcen (Schriften, Menütexte). Sie belegen die v7-Asset-Zone des Slots (0x1CA000 + Slot × 16 KB) und eine 48-KB-Bank in der v7-Apps-Reserve (0x18C000 + Slot × 48 KB, App-Slots 69 bis 98), nach dem POCSAG-Journal (0x182000, 32 KB) und 8 KB, die für MESSAGES reserviert sind (0x18A000). Die 64 App-Slots, die Konfiguration, die Kalibrierung und die Kanäle werden nie angetastet. Siehe `sources/runtime/App/store_layout.h`.
+- Externer Speicher, pro Firmware-Slot: die Codemodule (bei Bedarf in 4 KB RAM geladen, per DMA gelesen und von der Hardware-CRC geprüft; ein Modul kann den Flash schreiben oder ein anderes Modul aufrufen und wird vor der Rückkehr neu geladen) und die Ressourcen (Schriften, Menütexte). Sie belegen die Asset-Zone des Slots (0x1CA000 + Slot × 16 KB) und eine 48-KB-Bank im App-Speicher von F4HWN v8 (0x18C000 + Slot × 48 KB), dort unter dem Namen „FALCON DATA“ als belegt eingetragen. Das POCSAG-Journal liegt bei 0x182000 (24 KB). Siehe `sources/runtime/App/store_layout.h`.
 - Das Display erhält nur die geänderten Zeilen, mit mindestens einem vollständigen Bild pro Sekunde.
 
 ## Funktionsweise dieser Version
@@ -109,7 +111,7 @@ Verlauf: die Aktion „HISTORY“ (F1/F2 kurz oder lang, M lang) öffnet den Ver
 
 Nachrichten: `*` wechselt zwischen der Seite HISTORY und der Seite MESSAGES (Scan und Empfang sind auf MESSAGES angehalten). Jede von FMessage empfangene Nachricht wird dort automatisch gespeichert (im POCSAG-Journal, externer Speicher 0x182000, auch nach dem Ausschalten erhalten); die 32 neuesten werden als „01-AA: START“ aufgelistet, die neueste zuerst, mit einer Eingangsnummer von 01 bis 32 (sie ändert sich auch nach einer Löschung nicht) und einer gestrichelten Linie vor der ersten Nachricht seit dem Einschalten. `M` öffnet die Nachricht, `6` löscht sie (DELETE?), langes `6` löscht alles (CLEAR ALL?). Die Aktion „MESSAGES“ (F1/F2, M lang) öffnet den Verlauf direkt auf dieser Seite. Bildschirm, Lesen und Löschen befinden sich im externen Modul „messages“. Das RX/TX-Protokoll existiert nicht mehr.
 
-POCSAG: ein zweites `*` öffnet die Seite POCSAG, die das vom POCSAG-Decoder geschriebene Journal liest (externer Speicher 0x182000, 8 Sektoren, bis 230 Zeichen pro Page, auch nach dem Ausschalten erhalten); dieselben Tasten wie MESSAGES.
+POCSAG: ein zweites `*` öffnet die Seite POCSAG, die das vom POCSAG-Decoder geschriebene Journal liest (externer Speicher 0x182000, 6 Sektoren, bis 230 Zeichen pro Page, auch nach dem Ausschalten erhalten); dieselben Tasten wie MESSAGES.
 
 FMessage: die Aktion „FMESSAGE“ (F1/F2, M lang) öffnet die App FMessage (App-Kurzbefehl 15); Doppelpiepton, wenn sie nicht installiert ist.
 
@@ -127,7 +129,7 @@ Scanner: Spectrum, die VFO-Scans (F+*, langer Druck auf *, ML Watch) und der aus
 
 Die App FSystemInfo zeigt den seit dem Start gemessenen minimalen freien Stack.
 
-64 App-Slots. DTMF und Live Viewer nicht aktiviert.
+App-Speicher von F4HWN v8: 192 Seiten zu 4 KB. DTMF und Live Viewer nicht aktiviert.
 
 ## Build
 

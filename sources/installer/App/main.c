@@ -4,12 +4,15 @@
  * it runs once from the internal flash and:
  *   1. finds the firmware slot it was started from;
  *   2. refuses to touch a store bank holding Apps of another firmware;
- *   3. writes the Falcon runtime into that slot and the external store into
- *      the slot's zones (store_layout.h), decompressing its embedded payload;
+ *   3. writes the Falcon runtime into that slot and the bank of its external
+ *      store (store_layout.h), decompressing its embedded payload;
  *   4. verifies everything, then lets multiboot restore the slot into the
  *      internal flash. The installer is gone after this restore.
  *
- * A journal in the slot's asset zone lets a reset during step 3 or 4 resume
+ * The rest of the store, the slot's asset zone, is not its business: UV Studio
+ * writes it, before this runs (Firmware Slots) or once Falcon has started (DFU).
+ *
+ * A journal in the slot's bank lets a reset during step 3 or 4 resume
  * into the same slot. Configuration, calibration, Main (when installing into
  * a user slot) and the 64 Apps are never touched. */
 #include <stdint.h>
@@ -193,9 +196,10 @@ enum {
 
 static fp_lzma decoder;
 static uint8_t page[256];
-static uint8_t store_head[STORE_DATA_OFFSET]; /* written last */
+#define HEAD_SIZE (STORE_DATA_OFFSET - STORE_HEADER_OFFSET)
+static uint8_t store_head[HEAD_SIZE]; /* written last */
 static uint32_t ip, op, page_start, page_len;
-static uint32_t fwlen, storelen, slot;
+static uint32_t fwlen, storelen, slot; /* storelen: bytes of the bank */
 /* The payload holds Thumb BL offsets as absolute targets (thumb_filter in
  * tools/build_payload.py). Inflate produces that filtered stream up to `op`;
  * bytes from `wp` on wait in `pend` until their BL, if any, is complete. */
@@ -219,37 +223,21 @@ static uint32_t slot_image(void)
     return MB_SLOT0_EXT_BASE + slot * MB_SLOT_STRIDE + MB_SLOT_IMG_OFFSET;
 }
 
-/* Bytes of the store never written from the payload: the journal page. */
-static bool store_skipped(uint32_t offset)
-{
-    return offset >= STORE_JOURNAL && offset < STORE_ASSET_SIZE;
-}
-
 /* Physical address of payload position `pos` (runtime image, then store). */
 static uint32_t address(uint32_t pos)
 {
-    return pos < fwlen ? slot_image() + pos : STORE_Physical((uint8_t)slot, pos - fwlen);
+    return pos < fwlen ? slot_image() + pos : STORE_Physical((uint8_t)slot, STORE_HEADER_OFFSET + pos - fwlen);
 }
 
 static bool in_store_head(uint32_t pos)
 {
-    return pos >= fwlen && pos < fwlen + STORE_DATA_OFFSET;
+    return pos >= fwlen && pos < fwlen + HEAD_SIZE;
 }
 
 /* Payload bytes from `pos` that map to one contiguous physical run. */
 static uint32_t run_length(uint32_t pos, uint32_t n)
 {
-    uint32_t end;
-    if (pos < fwlen) {
-        end = fwlen;
-    } else {
-        const uint32_t offset = pos - fwlen;
-        end = offset < STORE_DATA_OFFSET  ? STORE_DATA_OFFSET
-              : offset < STORE_JOURNAL    ? STORE_JOURNAL
-              : offset < STORE_ASSET_SIZE ? STORE_ASSET_SIZE
-                                          : STORE_SIZE;
-        end += fwlen;
-    }
+    const uint32_t end = pos < fwlen ? fwlen : in_store_head(pos) ? fwlen + HEAD_SIZE : fwlen + storelen;
     return end - pos < n ? end - pos : n;
 }
 
@@ -261,8 +249,6 @@ static uint32_t crc_at(uint32_t pos, uint32_t n, uint32_t c)
         const uint32_t k = run_length(pos, n < sizeof buf ? n : sizeof buf);
         if (in_store_head(pos))
             memcpy(buf, &store_head[pos - fwlen], k);
-        else if (pos >= fwlen && store_skipped(pos - fwlen))
-            memset(buf, 0xFF, k);
         else if (INS_Read(address(pos), buf, k))
             return 0;
         c = crc_update(c, buf, k);
@@ -282,8 +268,7 @@ static bool flush_page(void)
 {
     if (!page_len)
         return true;
-    const bool skip = page_start >= fwlen && store_skipped(page_start - fwlen);
-    const bool ok = skip || !INS_Write(address(page_start), page, page_len);
+    const bool ok = !INS_Write(address(page_start), page, page_len);
     page_len = 0;
     return ok;
 }
@@ -316,8 +301,6 @@ static bool raw_at(uint32_t at, uint8_t *b)
         *b = store_head[at - fwlen];
     } else if (page_len && at >= page_start) {
         *b = page[at - page_start];
-    } else if (at >= fwlen && store_skipped(at - fwlen)) {
-        *b = 0xFF;
     } else {
         if (at - cache_pos >= cache_len) {
             /* Only flushed bytes, which never change, are cached. */
@@ -440,14 +423,29 @@ static bool journal_read(uint32_t s, journal_t *j, uint32_t own_crc, uint32_t ow
            j->installer_size == own_size && j->slot == s && journal_crc(j) == j->crc;
 }
 
-/* Protection: never erase a store bank where another firmware put Apps. */
+/* Protection: never erase a store bank where another firmware put Apps: the
+ * fixed 8 KiB slots of F4HWN v7, or pages listed by the map of an app of the
+ * v8 pool (apps/app_overlay.h). A Falcon store's own declaration is not one. */
 static bool bank_holds_apps(void)
 {
     const uint32_t bank = STORE_Physical((uint8_t)slot, STORE_ASSET_SIZE);
-    for (uint32_t off = 0; off < STORE_BANK_SIZE; off += APP_SLOT_STRIDE) {
+    for (uint32_t off = 0; off < STORE_BANK_SIZE; off += 0x2000u) {
         uint32_t magic;
         if (INS_Read(bank + off, &magic, sizeof magic) || magic == APP_MAGIC)
             return true;
+    }
+    for (uint32_t app = 0; app < APP_SLOT_COUNT; app++) {
+        app_header_t h;
+        app_map_t m;
+        if (INS_Read(APP_SLOT_BASE(app), &h, sizeof h) ||
+            INS_Read(APP_SLOT_BASE(app) + APP_MAP_OFFSET, &m, sizeof m))
+            return true;
+        if (h.magic != APP_MAGIC || h.hdr_version != APP_HDR_VERSION || (h.required_caps & APP_CAP_NATIVE) ||
+            m.count > APP_MAP_MAX || m.crc != (uint16_t)MB_Crc32Bytes(&m.count, 2u + 2u * m.count))
+            continue;
+        for (uint32_t i = 0; i < m.count; i++)
+            if (m.page[i] < APP_POOL_PAGES && APP_PAGE_BASE(m.page[i]) - bank < STORE_BANK_SIZE)
+                return true;
     }
     return false;
 }
@@ -460,7 +458,7 @@ __attribute__((noinline)) uint8_t INS_Run(void)
         return MB_ERR_MAGIC;
     fwlen = install_meta[META_FW_SIZE];
     storelen = install_meta[META_STORE_SIZE];
-    if (!fwlen || fwlen > MB_INT_APP_SIZE || storelen < STORE_DATA_OFFSET || storelen > STORE_SIZE)
+    if (!fwlen || fwlen > MB_INT_APP_SIZE || storelen < HEAD_SIZE || storelen > STORE_JOURNAL - STORE_HEADER_OFFSET)
         return MB_ERR_SIZE;
     /* A damaged installer image is refused before anything is erased. */
     if (~crc_update(~0u, install_payload, install_meta[META_PACKED_SIZE]) != install_meta[META_PACKED_CRC])
@@ -500,14 +498,13 @@ __attribute__((noinline)) uint8_t INS_Run(void)
     if (bank_holds_apps())
         return INS_ERR_APPS;
 
-    /* 3. Journal first, then erase and decompress. */
-    const uint32_t asset = STORE_Physical((uint8_t)slot, 0);
-    if (INS_Erase(asset, STORE_ASSET_SIZE))
+    /* 3. Erase the bank, journal, erase the slot, then decompress. */
+    const uint32_t bank = STORE_Physical((uint8_t)slot, STORE_HEADER_OFFSET);
+    if (INS_Erase(bank, STORE_BANK_SIZE))
         return MB_ERR_SPI;
     j = (journal_t){INSTALL_JOURNAL_MAGIC, own_crc, own_size, slot, 0};
     j.crc = journal_crc(&j);
-    if (INS_Write(asset + STORE_JOURNAL, &j, sizeof j) ||
-        INS_Erase(STORE_Physical((uint8_t)slot, STORE_ASSET_SIZE), STORE_BANK_SIZE) ||
+    if (INS_Write(STORE_Physical((uint8_t)slot, STORE_JOURNAL), &j, sizeof j) ||
         INS_Erase(MB_SLOT0_EXT_BASE + slot * MB_SLOT_STRIDE, MB_SLOT_STRIDE))
         return MB_ERR_SPI;
 
@@ -531,7 +528,7 @@ __attribute__((noinline)) uint8_t INS_Run(void)
         ~crc_at(fwlen, storelen, fw_state) != install_meta[META_RAW_CRC] ||
         ~crc_at(fwlen, storelen, ~0u) != install_meta[META_STORE_CRC])
         return MB_ERR_CRC;
-    if (INS_Write(asset, store_head, sizeof store_head))
+    if (INS_Write(bank, store_head, sizeof store_head))
         return MB_ERR_SPI;
 
     mb_slot_header_t h;

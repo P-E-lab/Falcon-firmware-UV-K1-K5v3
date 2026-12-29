@@ -161,23 +161,30 @@ static NATIVE_CODE(boot) void app_copy(char *dst, uint8_t cap, const char *src, 
     dst[n] = '\0';
 }
 
-/* Display the code payload rounded up to 0.1 KiB, so the compact value never
- * understates the space occupied by the app.  The space before "KB" is omitted
- * because this secondary value is rendered in the tiny 3x5 font. */
+/* The code size rounded up, so that it never understates the space the app
+ * takes: to 0.1 KiB below 10 KiB, to whole KiB from there (a paged app). The
+ * space before "KB" is omitted: this secondary value is in the tiny 3x5 font. */
 static NATIVE_CODE(boot) void app_format_size(char out[6], uint32_t bytes)
 {
-    if (bytes > APP_OVERLAY_MAX) {
+    uint32_t value = (bytes * 10u + 1023u) / 1024u;
+    char *p = out;
+    const bool whole = value >= 100u;
+    if (whole)
+        value = (bytes + 1023u) / 1024u;
+    if (value >= 1000u) {
         memcpy(out, app_text_1, 5u);
         return;
     }
-
-    const uint16_t tenths = (uint16_t)((bytes * 10u + 1023u) / 1024u);
-    out[0] = (char)('0' + tenths / 10u);
-    out[1] = '.';
-    out[2] = (char)('0' + tenths % 10u);
-    out[3] = 'K';
-    out[4] = 'B';
-    out[5] = '\0';
+    if (value >= 100u)
+        *p++ = (char)('0' + value / 100u);
+    *p++ = (char)('0' + value / 10u % 10u);
+    if (!whole)
+        *p++ = '.';
+    *p++ = (char)('0' + value % 10u);
+    *p++ = 'K';
+    if (p < out + 5)
+        *p++ = 'B';
+    *p = '\0';
 }
 
 /* Human-readable action for an APP_LaunchOverlay / APP_ValidateSlot failure. */
@@ -241,21 +248,38 @@ static void app_show_error(const app_header_t *header, uint8_t rc)
 
 /* Five visible apps; line 0 holds the separator and line 6 the key hints. */
 #define APP_MENU_ROWS       5u
-#define APP_MENU_SLOT_COUNT APP_USER_SLOT_COUNT
+#define APP_MENU_SLOT_COUNT APP_SLOT_COUNT
 
-_Static_assert(APP_MENU_SLOT_COUNT <= APP_USER_SLOT_COUNT,
-               "APP_MENU_SLOT_COUNT exceeds the physical app slot count");
 _Static_assert(APP_MENU_SLOT_COUNT <= UINT8_MAX, "app menu slot indexes exceed uint8_t");
 
+static uint8_t app_find_slot(const uint8_t slots[APP_MENU_SLOT_COUNT], uint8_t count, uint8_t slot);
+
+/* The installed apps in their logical order (APP_SlotOrder, set by UV Studio):
+ * the valid orders first, a duplicate keeping the lower slot, then the other
+ * apps in the free positions by physical slot. */
 NATIVE_CODE(boot) static uint8_t app_scan_slots(uint8_t slots[APP_MENU_SLOT_COUNT])
 {
+    memset(slots, APP_ORDER_NONE, APP_MENU_SLOT_COUNT);
+    for (uint8_t pass = 0; pass < 2u; pass++)
+        for (uint8_t slot = 0; slot < APP_MENU_SLOT_COUNT; slot++) {
+            app_header_t hdr;
+            if (APP_SlotInfo(slot, &hdr) != APP_OK || !(hdr.flags & APP_FLAG_COMMITTED) ||
+                (hdr.required_caps & APP_CAP_NATIVE))
+                continue;
+            uint8_t order = APP_SlotOrder(slot);
+            if (pass) {
+                if (app_find_slot(slots, APP_MENU_SLOT_COUNT, slot) < APP_MENU_SLOT_COUNT)
+                    continue;
+                for (order = 0u; slots[order] != APP_ORDER_NONE; order++)
+                    ;
+            }
+            if (order < APP_MENU_SLOT_COUNT && slots[order] == APP_ORDER_NONE)
+                slots[order] = slot;
+        }
     uint8_t count = 0u;
-    for (uint8_t slot = 0; slot < APP_MENU_SLOT_COUNT; slot++) {
-        app_header_t hdr;
-        if (APP_SlotInfo(slot, &hdr) == APP_OK && (hdr.flags & APP_FLAG_COMMITTED) &&
-            !(hdr.required_caps & APP_CAP_NATIVE))
-            slots[count++] = slot;
-    }
+    for (uint8_t order = 0u; order < APP_MENU_SLOT_COUNT; order++)
+        if (slots[order] != APP_ORDER_NONE)
+            slots[count++] = slots[order];
     return count;
 }
 
@@ -286,7 +310,7 @@ static NATIVE_CODE(boot) uint8_t app_render(const uint8_t *installed_slots, uint
         for (uint8_t index = top; index < installed_count && (uint8_t)(index - top) < APP_MENU_ROWS;
              index++) {
             const uint8_t slot = installed_slots[index];
-            const uint8_t visible_number = (uint8_t)(slot + 1u);
+            const uint8_t visible_number = (uint8_t)(index + 1u); /* never the slot */
             const uint8_t fbLine = (uint8_t)(index - top + 1u);
             char number[3];
             char name[14];
@@ -330,9 +354,8 @@ static NATIVE_CODE(boot) uint8_t app_select(bool wait_release)
     BACKLIGHT_TurnOn();
 
 
-    /* Apps are installed from UV Studio (0x073x) into physical slots 0..N-1.
-     * The radio is a launcher, so list only committed apps while preserving
-     * their physical slot numbers for diagnostics and host-tool consistency. */
+    /* Slots are header pages of the app pool; the launcher shows only the
+     * persistent logical order, whatever pages each app takes. */
     uint8_t installed_slots[APP_MENU_SLOT_COUNT];
     uint8_t slot_revision = APP_SlotRevision();
     uint8_t installed_count = app_scan_slots(installed_slots);
@@ -393,13 +416,13 @@ static NATIVE_CODE(boot) uint8_t app_select(bool wait_release)
             if (digit != KEY_INVALID && (uint32_t)(now - digit_tick) < 100u) {
                 const uint8_t number = (uint8_t)(digit * 10u + key);
                 if (number > 0u)
-                    index = app_find_slot(installed_slots, installed_count, (uint8_t)(number - 1u));
+                    index = (uint8_t)(number - 1u);
             }
             if (index < installed_count)
                 digit = KEY_INVALID; /* a pair is complete */
             else {
                 if (key != KEY_0)
-                    index = app_find_slot(installed_slots, installed_count, (uint8_t)(key - KEY_1));
+                    index = (uint8_t)(key - KEY_1);
                 digit = (uint8_t)key; /* even an empty slot can start a pair */
                 digit_tick = now;
             }

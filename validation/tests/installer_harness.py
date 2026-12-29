@@ -20,7 +20,8 @@ store = (RUNTIME / 'store.raw').read_bytes()
 
 STORE_ASSET_BASE, STORE_ASSET_SIZE = 0x1CA000, 0x4000
 STORE_BANK_BASE, STORE_BANK_SIZE = 0x18C000, 0xC000
-STORE_JOURNAL = 0x3F00
+STORE_JOURNAL = 0xFF00
+pack = store[:STORE_ASSET_SIZE]                       # sent by UV Studio, never by the installer
 SLOT_BASE, SLOT_STRIDE = 0x20000, 0x20000
 APPS = (0x102000, 0x182000)
 
@@ -72,12 +73,15 @@ def _hook(uc, pc, n, _):
         handlers[pc](*(uc.reg_read(r) for r in regs))
 
 
-u.hook_add(UC_HOOK_CODE, _hook)
+# Hooks on the stubbed addresses only: one on every instruction makes the tests take minutes.
+u.hook_add(UC_HOOK_CODE, _hook, None, STOP, STOP)
 
 
 def stub(n, f):
     for key in syms:
         if key == n or key.startswith(n + '.'):
+            if addr(key) not in handlers:
+                u.hook_add(UC_HOOK_CODE, _hook, None, addr(key), addr(key))
             handlers[addr(key)] = f
 
 
@@ -89,13 +93,13 @@ def store_physical(slot, offset):
 
 def valid_range(a, n):
     slots_end = SLOT_BASE + 5 * SLOT_STRIDE
-    store_end = STORE_ASSET_BASE + 5 * STORE_ASSET_SIZE
+    store_end = STORE_BANK_BASE + 5 * STORE_BANK_SIZE
     return (SLOT_BASE <= a <= slots_end and n <= slots_end - a) or \
            (STORE_BANK_BASE <= a <= store_end and n <= store_end - a)
 
 
 def read(a, p, n, *_):
-    assert valid_range(a, n), hex(a)
+    assert valid_range(a, n) or 0x102000 <= a <= 0x162000 - n, hex(a)   # the app headers: read only
     u.mem_write(p, bytes(flash[a:a + n]))
     ret()
 
@@ -150,14 +154,12 @@ def restore(slot, *_):
 
 
 def installed(slot):
-    """The runtime and the whole store are in place for `slot`."""
+    """The runtime and the store bank are in place for `slot`."""
     base = SLOT_BASE + slot * SLOT_STRIDE
     if flash[base + 4096:base + 4096 + len(runtime)] != runtime:
         return False
-    for off in range(0, len(store), 256):
+    for off in range(STORE_ASSET_SIZE, len(store), 256):
         chunk = store[off:off + 256]
-        if STORE_JOURNAL <= off < STORE_ASSET_SIZE:
-            continue
         a = store_physical(slot, off)
         if flash[a:a + len(chunk)] != chunk:
             return False

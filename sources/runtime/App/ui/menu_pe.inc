@@ -330,6 +330,10 @@ static NATIVE_CODE(menu) void MenuOption(int m, int32_t v, char *s)
             FP_CopyString(s, gSubMenu_RXMode[v], sizeof(gSubMenu_RXMode[v]));
             break;
         case MENU_SSWBIP:
+        case MENU_VFO_DBM:
+        case MENU_APRS:
+        case MENU_APRS_ACK:
+        case MENU_APRS_BCN:
             FP_CopyString(s, gSubMenu_OFF_ON[v], sizeof(gSubMenu_OFF_ON[v]));
             break;
         case MENU_SSWRNG:

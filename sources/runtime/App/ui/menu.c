@@ -97,6 +97,11 @@ const t_menu_item MenuList[] FP_RESOURCE = {
     {"RxMode", MENU_TDR},
     {"SSWBip", MENU_SSWBIP},
     {"SSWRng", MENU_SSWRNG},
+#ifdef ENABLE_FEAT_F4HWN_APRS
+    {"AprsRx", MENU_APRS},
+    {"AprsAk", MENU_APRS_ACK},
+    {"AprsBn", MENU_APRS_BCN},
+#endif
     {"Sql", MENU_SQL},
     {"SQLSCN", MENU_SQLSCN},
     {"SQLHYS", MENU_SQLHYS},
@@ -115,6 +120,7 @@ const t_menu_item MenuList[] FP_RESOURCE = {
     {"SetLck", MENU_SET_LCK},
 #endif
     {"SetMet", MENU_METER_STYLE},
+    {"VFODBM", MENU_VFO_DBM},
     {"PopTim", MENU_POPTIM},
 #ifdef ENABLE_FEAT_F4HWN_RX_TX_TIMER
     {"SetRxF", MENU_SET_AUD},
@@ -164,7 +170,7 @@ static const uint8_t MenuCatIds[] = {
 #ifdef ENABLE_FEAT_F4HWN
     MENU_SET_CTR, MENU_SET_INV,
 #endif
-    MENU_METER_STYLE, MENU_POPTIM, 0xFF,
+    MENU_METER_STYLE, MENU_VFO_DBM, MENU_POPTIM, 0xFF,
     MENU_TOT,
 #ifdef ENABLE_FEAT_F4HWN_RX_TX_TIMER
     MENU_SET_TMR,
@@ -179,7 +185,11 @@ static const uint8_t MenuCatIds[] = {
 #ifdef ENABLE_VOX
     MENU_VOX,
 #endif
-    MENU_TDR, MENU_SSWBIP, MENU_SSWRNG, 0xFF,
+    MENU_TDR, MENU_SSWBIP, MENU_SSWRNG,
+#ifdef ENABLE_FEAT_F4HWN_APRS
+    MENU_APRS, MENU_APRS_ACK, MENU_APRS_BCN,
+#endif
+    0xFF,
     MENU_F_LOCK,
 #ifdef ENABLE_F_CAL_MENU
     MENU_F_CALI,
@@ -727,6 +737,10 @@ void UI_DisplayMenu(void)
             break;
 
         case MENU_SSWBIP:
+        case MENU_VFO_DBM:
+        case MENU_APRS:
+        case MENU_APRS_ACK:
+        case MENU_APRS_BCN:
             strcpy(String, gSubMenu_OFF_ON[gSubMenuSelection]);
             break;
 

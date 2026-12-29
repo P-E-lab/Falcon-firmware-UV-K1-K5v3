@@ -1,4 +1,4 @@
-"""CHIRP 4.1.0 band presets: the four attribute bits, the display column and the settings groups."""
+"""CHIRP 5.0.0 band presets: the four attribute bits, the display column and the settings groups."""
 import ast, re, types
 from pathlib import Path
 
@@ -22,7 +22,7 @@ class Setting:
 
 
 for edition, first, last in (('4k', 4067, 4096), ('1k', 995, 1024)):
-    path = ROOT / f'chirp/falcon{edition}.chirp.v4.1.0.py'
+    path = ROOT / f'chirp/falcon{edition}.chirp.v5.0.0.py'
     src = path.read_text()
     fmt = src.split('MEM_FORMAT = """', 1)[1].split('"""', 1)[0]
     assert re.search(r'u8 exclude:1,\s*un2:1,\s*un1:1,\s*compander:2,\s*band:3;', fmt)
@@ -60,4 +60,4 @@ for edition, first, last in (('4k', 4067, 4096), ('1k', 995, 1024)):
     assert 'keep = self._band_preset_bits(number)' in src
     assert 'self._set_band_preset_bits(number, keep)' in src
     assert 'mem.extra["compander"].value.set_mutable(False)' in src
-print('PASS CHIRP 4.1.0 band presets: 4 bits in compander/un1/un2 (4K and 1K), P1..P4 column text, settings set one bit each')
+print('PASS CHIRP 5.0.0 band presets: 4 bits in compander/un1/un2 (4K and 1K), P1..P4 column text, settings set one bit each')

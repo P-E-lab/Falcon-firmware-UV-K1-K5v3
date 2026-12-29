@@ -18,7 +18,8 @@ void APP_ResourceRedraw(void);
 
 static uint32_t runtimeCrc;
 static bool runtimeCrcReady;
-static bool missing;
+static uint8_t missing;
+static bool stopped;
 static uint32_t resourceOffset; /* verified resources, 0 = not yet    */
 static bool resourceFailed;
 static uint32_t resourceRetryTick;
@@ -38,7 +39,18 @@ static bool Read(uint32_t offset, void *dst, uint32_t len)
     return PY25Q16_ReadChecked(STORE_Physical(slot, offset), dst, len);
 }
 
-/* The store header must name exactly this runtime image. */
+void STORE_BuildId(uint8_t id[16])
+{
+    const uint32_t size = RuntimeSize();
+    memset(id, 0, 16);
+    memcpy(id, "FALCON", 6);
+    memcpy(id + 8, &size, 4);
+    memcpy(id + 12, &runtimeCrc, 4);
+}
+
+/* The store header must name exactly this runtime image. The asset zone, sent
+ * after the installation, must hold this build's pack: its header is written
+ * last, and every entry has its own CRC. */
 static bool HeaderValid(void)
 {
     store_header_t h;
@@ -50,7 +62,13 @@ static bool HeaderValid(void)
     }
     const bool valid = h.magic == STORE_MAGIC && h.runtime_size == RuntimeSize() &&
                        h.runtime_crc == runtimeCrc && h.count <= STORE_MAX_ENTRIES;
-    missing = !valid;
+    store_fwa1_t pack;
+    uint8_t id[16];
+    STORE_BuildId(id);
+    missing = !valid || stopped ? STORE_MISSING
+              : !Read(0, &pack, sizeof pack) || pack.magic != STORE_FWA1_MAGIC || memcmp(pack.build_id, id, sizeof id)
+                  ? STORE_WAITS_PACK
+                  : 0;
     return valid;
 }
 
@@ -61,7 +79,7 @@ static bool ReadEntry(uint8_t index, store_entry_t *entry)
         return false;
     if (!Read(STORE_HEADER_OFFSET + sizeof h + index * sizeof *entry, entry, sizeof *entry))
         return false;
-    return entry->size && !(entry->size & 3u) && entry->offset >= STORE_DATA_OFFSET &&
+    return entry->size && !(entry->size & 3u) && entry->offset >= STORE_PACK_OFFSET &&
            entry->offset <= STORE_SIZE && entry->size <= STORE_SIZE - entry->offset;
 }
 
@@ -70,7 +88,13 @@ void STORE_Check(void)
     (void)HeaderValid();
 }
 
-bool STORE_IsMissing(void)
+void STORE_Stop(void)
+{
+    stopped = true;
+    (void)HeaderValid();
+}
+
+uint8_t STORE_IsMissing(void)
 {
     return missing;
 }

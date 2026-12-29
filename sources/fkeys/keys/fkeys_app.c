@@ -3,7 +3,7 @@
  * the function list, MENU picks, EXIT goes back. Leaving the app (EXIT or PTT)
  * saves the table: the loader writes it to the slot's FKeys sector (0xE000).
  * Row 0: the PRESET (FALCON, F4HWN, SONIC or CUSTOM).
- * Needs Falcon 3.3.0 or later (api keys_save). */
+ * Needs Falcon 5.0 or later (FALCON_API keys_save). */
 #include <stdint.h>
 #include <stdbool.h>
 #include <stddef.h>
@@ -392,9 +392,8 @@ __attribute__((section(".text.entry"))) void app_main(const app_api_t *api)
     if (!api || api->abi_major != 1 || api->api_level < 3)
         return;
     A = api;
-    if (api->api_size < offsetof(app_api_t, keys_save) + sizeof(void *) || api->falcon_memory_tag != 0x314d4346u ||
-        !api->keys_save || !api->sys_storage_read) {
-        message("NEEDS FALCON 3.3.0");
+    if (!FALCON_HAS(api)) {
+        message("NEEDS FALCON 5.0");
         return;
     }
     A->sys_storage_read(FKEYS_ADDR, table, sizeof table);
@@ -420,5 +419,5 @@ __attribute__((section(".text.entry"))) void app_main(const app_api_t *api)
         else if (key == APP_KEY_MENU)
             open = sel ? choose(sel - 1u) : choose_preset();
     }
-    A->keys_save(table, sizeof table);
+    FALCON_API(A)->keys_save(table, sizeof table);
 }

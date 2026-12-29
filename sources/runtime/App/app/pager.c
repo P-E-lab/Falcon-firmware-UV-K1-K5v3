@@ -17,6 +17,7 @@
 #include <string.h>
 
 #include "app/app.h"
+#include "app/aprs.h"
 #include "app/pager.h"
 #include "app/pocsaglog.h"
 #include "app/sscope.h"
@@ -67,13 +68,12 @@
 #define GAP_SLOW     281u    /* 512 Bd: no word for 2.8 s, the transmission is over (a batch is 1063 ms) */
 #define SLOWS        4u      /* channels last heard at 512 */
 /* The speed heard, the squelch open (the AF output on): POCSAG Scan's rate finder (radio-tested there),
- * the RX audio on PA4 (app_af_capture_*) sampled at 9.6 kHz by TIM14's interrupt (the main loop never
+ * the RX audio on PA4 (app_af_timer_open) sampled at 9.6 kHz by TIM14's interrupt (the main loop never
  * waits on it: a listen that held the loop made the scan jerky, radio), the DC taken out, a box of 4
  * samples, a slicer at 2/8 of the peak; the samples between two flips classed, 6-10 for 1200 Bd (8 a
  * bit), 15-23 for 512 (18.75); AF_RUNS flips in a row in one class are a preamble at that rate
  * (1 0 1 0..., 480 ms at 1200, 1125 ms at 512), the modem set to it at once. Nothing heard (a carrier
  * keyed before its preamble, a voice): the 512 try waits, AF_TICKS at the most, then the rule above. */
-#define AF_ARR       4999u   /* TIM14 at 48 MHz: 9.6 kHz */
 #define AF_SETTLE    480u    /* 50 ms: PA4's bias and the filters settle, no flip classed */
 #define AF_RUNS      8u      /* POCSAG Scan's PRE_HOLD */
 #define AF_TICKS     130u    /* 1.3 s of listening with nothing heard */
@@ -309,24 +309,18 @@ __attribute__((noinline)) void PAGER_AfFeed(int32_t adc)
     }
 }
 
-static void AdcStart(void)
-{
-    ADC1->CR2 |= ADC_CR2_SWSTART | ADC_CR2_EXTTRIG;
-}
-
-/* The conversion an interrupt started, finished and read: the ADC free. */
-static void AdcDrain(void)
-{
-    for (unsigned n = 0; !(ADC1->SR & ADC_SR_EOC) && n < 2000u; n++) {
-    }
-    (void)ADC1->DR;
-}
-
+/* 9.6 kHz: the conversion the last interrupt started, for APRS or for the rate finder. */
 void TIM14_IRQHandler(void)
 {
     TIM14->SR = 0;
-    const int32_t adc = (int32_t)(ADC1->DR & 0x0FFFu); /* the conversion the last interrupt started */
-    AdcStart();
+    const uint16_t adc = ADC1->DR & 0x0FFFu;
+    ADC1->CR2 |= ADC_CR2_SWSTART | ADC_CR2_EXTTRIG;
+#ifdef ENABLE_FEAT_F4HWN_APRS
+    if (gAprsRxActive) {
+        APRS_Sample(adc);
+        return;
+    }
+#endif
     PAGER_AfFeed(adc);
 }
 
@@ -334,48 +328,16 @@ static void AfOpen(void)
 {
     memset(&S->rate, 0, sizeof S->rate);
     S->rate.dc = (int32_t)(AF_BIAS << 4);
-    app_af_capture_open();
+    app_af_timer_open();
     pg.af = true;
-    RCC->APBENR2 |= RCC_APBENR2_TIM14EN;
-    TIM14->CR1 = 0;
-    TIM14->PSC = 0;
-    TIM14->ARR = AF_ARR;
-    TIM14->CNT = 0;
-    TIM14->SR = 0;
-    TIM14->DIER = TIM_DIER_UIE;
-    NVIC_SetPriority(TIM14_IRQn, 3);
-    AdcStart();
-    NVIC_EnableIRQ(TIM14_IRQn);
-    TIM14->CR1 = TIM_CR1_CEN;
 }
 
 static void AfClose(void)
 {
     if (!pg.af)
         return;
-    NVIC_DisableIRQ(TIM14_IRQn);
-    TIM14->CR1 = 0;
-    TIM14->DIER = 0;
-    TIM14->SR = 0;
-    NVIC_ClearPendingIRQ(TIM14_IRQn);
-    RCC->APBENR2 &= ~RCC_APBENR2_TIM14EN;
-    AdcDrain();
-    app_af_capture_close();
+    app_af_timer_close();
     pg.af = false;
-}
-
-/* The battery read (board.c) borrows the ADC meanwhile. */
-void PAGER_AfYield(bool yield)
-{
-    if (!pg.af)
-        return;
-    if (yield) {
-        NVIC_DisableIRQ(TIM14_IRQn);
-        AdcDrain();
-    } else {
-        AdcStart();
-        NVIC_EnableIRQ(TIM14_IRQn);
-    }
 }
 
 static void Off(void)
@@ -438,6 +400,8 @@ static void End(void)
 
 uint16_t PAGER_Setup(void)
 {
+    if (APP_OverlayBusy())
+        return 0; /* the app has the chip, and the pager's state is under its stack */
     const bool want = PagerVfo();
     const uint32_t f = gRxVfo->pRX->Frequency;
     if (want && pg.hw && f == pg.freq && (pg.left || pg.open)) {
@@ -445,6 +409,8 @@ uint16_t PAGER_Setup(void)
         return INT_PAGER; /* the same channel again inside a transmission */
     }
     PAGER_Stop();
+    if (want)
+        APRS_RxStop(); /* its buffers are the pager's page, its timer the rate finder's */
     pg.want = want;
     pg.freq = f;
     pg.channel = gRxVfo->CHANNEL_SAVE;
@@ -458,6 +424,8 @@ uint16_t PAGER_Setup(void)
 
 void PAGER_Stop(void)
 {
+    if (APP_OverlayBusy())
+        return; /* stopped before the app; the app's stack may hold its state */
     if (pg.quiet) { /* a redraw held: drawn now */
         pg.quiet = false;
         gUpdateDisplay = true;

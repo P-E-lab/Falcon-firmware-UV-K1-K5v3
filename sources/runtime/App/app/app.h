@@ -39,6 +39,7 @@ void APP_FalconTxEnd(void);
 void APP_FalconSwitch(void);
 
 void APP_FullWatchReset(void);
+bool APP_FullWatchSelectNext(void);
 void APP_ResumeScanKey(KEY_Code_t key);
 VFO_Info_t *APP_GetFullWatchDisplayVfo(uint8_t vfo);
 VFO_Info_t *const *APP_GetFullWatchBackgroundVfos(uint8_t *count);

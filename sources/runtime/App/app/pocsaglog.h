@@ -7,12 +7,12 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-/* 32 KiB of the v7 Apps reserve (slots 64..67), before the 8 KiB kept for
- * the MESSAGES move (0x18A000) and the store banks (0x18C000): 8 sectors
- * used in turn, about 49 pages of 512 characters or 340 of 50. */
+/* The 24 KiB F4HWN v8 leaves free between the two regions of its app pool
+ * (apps/app_overlay.h), before its APRS log (0x188000): 6 sectors used in
+ * turn, about 37 pages of 512 characters or 255 of 50. */
 #define PLOG_BASE    0x182000u
 #define PLOG_SECTOR  0x1000u
-#define PLOG_SECTORS 8u
+#define PLOG_SECTORS 6u
 #define PLOG_MAX     1024u /* payload bytes of a record, at most */
 
 /* The payload POCSAG Scan writes and the POCSAG page reads: this header,

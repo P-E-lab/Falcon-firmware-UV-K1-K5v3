@@ -47,6 +47,9 @@
 
 #ifdef ENABLE_FEAT_F4HWN_MULTIBOOT
 #include "driver/mb_flash.h"
+#include "driver/system.h"
+#include "store.h"
+#include "ui/multiboot.h"
 #endif
 
 #if defined(ENABLE_OVERLAY)
@@ -246,12 +249,12 @@ static void SendReply(uint32_t Port, void *pReply, uint16_t Size)
 #endif
 }
 
-/* Falcon 1K answers "3.2K": its channels are not at the 4K driver's
+/* Falcon 1K answers with a K: its channels are not at the 4K driver's
  * addresses, so each CHIRP driver accepts only its own edition. */
 #ifdef ENABLE_1024
-#define FALCON_HELLO "FALCON 7.0/4.0K"
+#define FALCON_HELLO "FALCON 8.0/5.0K"
 #else
-#define FALCON_HELLO "FALCON 7.0/4.0"
+#define FALCON_HELLO "FALCON 8.0/5.0"
 #endif
 
 static void SendVersion(uint32_t Port)
@@ -260,9 +263,9 @@ static void SendVersion(uint32_t Port)
 
     Reply.Header.ID = 0x0515;
     Reply.Header.Size = sizeof(Reply.Data);
-    /* UVStudio chooses 16/48/64 app slots from the first numeric version,
-     * not a capability query. Announce the 64-slot, API-3 app protocol here;
-     * Version, boot display, module metadata and EEPROM retain Falcon identity. */
+    /* UV Studio picks the app catalog from the first numeric version: F4HWN
+     * v8's, whose app pool and API level 5 Falcon has. Version, boot display,
+     * module metadata and EEPROM retain Falcon identity. */
     _Static_assert(sizeof(FALCON_HELLO) <= sizeof(Reply.Data.Version), "device identity");
     strcpy(Reply.Data.Version, FALCON_HELLO);
     Reply.Data.bHasCustomAesKey = bHasCustomAesKey;
@@ -308,7 +311,8 @@ static void CMD_0514(uint32_t Port, const uint8_t *pBuffer)
     gSerialConfigCountDown_500ms = 12; // 6 sec
 
     // turn the LCD backlight off
-    BACKLIGHT_TurnOff();
+    if (!STORE_IsMissing())
+        BACKLIGHT_TurnOff();
 
     SendVersion(Port);
 }
@@ -322,6 +326,8 @@ static void CMD_0514(uint32_t Port, const uint8_t *pBuffer)
 #define LOGO_FLASH_START  0x011000
 
 // read eeprom
+static bool bShortForm;
+
 static void CMD_051B(uint32_t Port, const uint8_t *pBuffer)
 {
     const CMD_051B_t *pCmd = (const CMD_051B_t *)pBuffer;
@@ -382,8 +388,15 @@ static void CMD_051B(uint32_t Port, const uint8_t *pBuffer)
         PY25Q16_ReadBuffer(addr, Reply.Data.Data, pCmd->Size);
     }
 
+    uint16_t ReplySize = pCmd->Size + 10;
+    if (bShortForm) {
+        // UV Studio's reply: a 16-bit offset, so size and data come 2 bytes earlier.
+        memmove((uint8_t *)&Reply + 6, (uint8_t *)&Reply + 8, pCmd->Size + 2u);
+        Reply.Header.Size -= 2;
+        ReplySize -= 2;
+    }
     if (PY25Q16_IsHealthy())
-        SendReply(Port, &Reply, pCmd->Size + 10);
+        SendReply(Port, &Reply, ReplySize);
 }
 
 /* CHIRP's 4K channel window 0x122000..0x143FFF maps to ADRESS_CHANNELS.
@@ -668,6 +681,26 @@ static uint32_t mb_port_timestamp(uint32_t Port)
     (void)Port;
     return 0;
 }
+
+/* UV Studio reads and writes the calibration in F4HWN's form: a 16-bit offset, the size at byte
+ * 6 and the timestamp at byte 8. It is taken only inside the calibration range and turned in place
+ * into Falcon's 32-bit form, whose handlers then check the timestamp; any other short command stays
+ * refused. */
+static void UART_LongForm(uint8_t *b)
+{
+    Header_t *h = (Header_t *)b;
+    const uint32_t size = b[6];
+    const uint32_t offset = (b[4] | b[5] << 8) - CALIB_EEPROM_START;
+    bShortForm = h->Size == 8u + (h->ID == 0x051D ? size : 0u) && size <= 128u &&
+                 offset < CALIB_SIZE && size <= CALIB_SIZE - offset;
+    if (!bShortForm)
+        return;
+    memmove(b + 12, b + 8, h->Size - 4u); // timestamp and data
+    b[8] = size;
+    b[9] = b[7];
+    b[6] = b[7] = 0;
+    h->Size += 4;
+}
 #endif
 
 /* Host protocol lives in the existing external boot block. NOR operations
@@ -712,8 +745,9 @@ static NATIVE_CODE(boot) uint8_t
             return 0;
         memcpy(reply->Data, &length, 4);
     } else {
-        if (address < APP_REGION_BASE || address >= APP_REGION_BASE + APP_SLOT_COUNT * APP_SLOT_STRIDE ||
-            length > APP_REGION_BASE + APP_SLOT_COUNT * APP_SLOT_STRIDE - address)
+        if (address < APP_POOL_LOW_BASE ||
+            address >= APP_POOL_LOW_BASE + APP_POOL_LOW_PAGES * APP_SECTOR_SIZE ||
+            length > APP_POOL_LOW_BASE + APP_POOL_LOW_PAGES * APP_SECTOR_SIZE - address)
             return 0;
         if (operation == 1) {
             if (size != prefix || (address & 4095u))
@@ -733,6 +767,159 @@ static NATIVE_CODE(boot) uint8_t
             memcpy(reply->Data + 4, &crc, 4);
     }
     return operation;
+}
+
+/* App slots (apps/app_overlay.h): erase, write, read at a logical offset, and
+ * order. Data[0] is the slot. */
+NATIVE_CODE(apps) static void UartAppCommand(uint32_t Port, const UART_Command_t *cmd)
+{
+    const uint8_t *const d = cmd->Data;
+    const uint16_t size = cmd->Header.Size;
+    const bool transfer = cmd->Header.ID == 0x0734 || cmd->Header.ID == 0x0760;
+    if (size < (transfer ? 12u : 6u))
+        return;
+    gSerialConfigCountDown_500ms = 12; // keep serial mode alive (6 s)
+    struct __attribute__((packed)) {
+        Header_t Header;
+        uint8_t Slot;
+        uint8_t Status;
+        uint16_t Size; // a read's length and offset; an order's position in the first byte
+        uint32_t Offset;
+        uint8_t Data[APP_SLOT_READ_MAX];
+    } Reply;
+    uint32_t offset = 0, ts;
+    uint16_t len = 0;
+    memcpy(&ts, d + (transfer ? 8 : 2), 4);
+    if (transfer) {
+        memcpy(&offset, d + 2, 4);
+        memcpy(&len, d + 6, 2);
+    }
+    Reply.Header.ID = cmd->Header.ID + 1;
+    Reply.Header.Size = 2;
+    Reply.Slot = d[0];
+    Reply.Size = 0;
+    Reply.Status = APP_ERR_SIZE;
+    if (ts != mb_port_timestamp(Port) || (bHasCustomAesKey && gIsLocked))
+        Reply.Status = APP_ERR_AUTH;
+    else if (cmd->Header.ID == 0x0732) { // d[1]: 0 keeps the settings, 1 drops them, 2 the map's pages
+        if (d[1] == 2u)
+            Reply.Status = APP_SlotErasePages(d[0]);
+        else if (d[1] < 2u)
+            Reply.Status = APP_SlotErase(d[0], !d[1]);
+    } else if (cmd->Header.ID == 0x0734) {
+        if (len <= size - 12u)
+            Reply.Status = APP_SlotWrite(d[0], offset, d + 12, len);
+    } else if (cmd->Header.ID == 0x0760) {
+        if (len <= sizeof Reply.Data)
+            Reply.Status = APP_SlotRead(d[0], offset, Reply.Data, len);
+        if (Reply.Status == APP_OK)
+            Reply.Size = len;
+    } else {
+        Reply.Status = APP_SlotSetOrder(d[0], d[1]);
+        if (Reply.Status == APP_OK)
+            APP_NotifySlotChanged();
+    }
+    if (cmd->Header.ID == 0x0760) {
+        Reply.Offset = offset;
+        Reply.Header.Size = 8u + Reply.Size;
+    } else if (cmd->Header.ID == 0x076A) {
+        Reply.Size = d[1];
+        Reply.Header.Size = 3;
+    }
+    SendReply(Port, &Reply, sizeof(Reply.Header) + Reply.Header.Size);
+}
+
+/* Asset zone of a firmware slot (F4HWN v7's 0x075x commands): UV Studio writes
+ * there the pack that follows the image in a firmware file, for Falcon the
+ * modules of store_layout.h's first zone. Data[0] is the slot, 0xFF the running
+ * one, which takes the pack of its own build only and restarts with it. */
+NATIVE_CODE(apps) static uint8_t asset_check(uint8_t slot, store_fwa1_t *h, const uint8_t *id)
+{
+    const uint32_t base = STORE_Physical(slot, 0);
+    PY25Q16_ReadPhysical(base, h, sizeof *h);
+    if (h->magic != STORE_FWA1_MAGIC)
+        return MB_ERR_MAGIC;
+    if (h->version != 1u || h->header_size != sizeof *h)
+        return MB_ERR_VERSION;
+    if (!h->payload_size || h->payload_size > STORE_ASSET_SIZE - sizeof *h)
+        return MB_ERR_SIZE;
+    uint32_t crc = 0;
+    uint8_t part[64];
+    for (uint32_t at = 0, n; at < h->payload_size; at += n) {
+        n = h->payload_size - at < sizeof part ? h->payload_size - at : sizeof part;
+        PY25Q16_ReadPhysical(base + sizeof *h + at, part, n);
+        crc = MB_Crc32Continue(crc, part, n);
+    }
+    if (crc != h->payload_crc32)
+        return MB_ERR_CRC;
+    return id && memcmp(h->build_id, id, sizeof h->build_id) ? MB_ERR_MISMATCH : MB_OK;
+}
+
+NATIVE_CODE(apps) static bool UartAssetCommand(uint32_t Port, const UART_Command_t *cmd)
+{
+    const uint8_t *const d = cmd->Data;
+    const uint16_t id = cmd->Header.ID, size = cmd->Header.Size;
+    if (size < (id == 0x0754 ? 12u : id == 0x0752 ? 6u : 1u))
+        return false;
+    gSerialConfigCountDown_500ms = 12; // keep serial mode alive (6 s)
+    struct __attribute__((packed)) {
+        Header_t Header;
+        uint8_t Slot;
+        uint8_t Status;
+        uint8_t RunningSlot;
+        uint8_t Loaded;
+        store_fwa1_t Hdr;
+        uint8_t BuildId[16];
+    } Reply;
+    const uint8_t running = MB_GetRunningSlot();
+    const uint8_t slot = d[0] == 0xFFu ? running : d[0];
+    store_fwa1_t h;
+    memset(&Reply, 0, sizeof Reply);
+    memset(&h, 0, sizeof h);
+    STORE_BuildId(Reply.BuildId);
+    Reply.Header.ID = id + 1;
+    Reply.Header.Size = 2;
+    Reply.Slot = slot;
+    if (slot >= STORE_SLOTS)
+        Reply.Status = MB_ERR_SLOT;
+    else if (id == 0x0750 || id == 0x0756) {
+        Reply.Status = asset_check(slot, &h, slot == running ? Reply.BuildId : NULL);
+        if (id == 0x0756 && slot == running && Reply.Status != MB_OK && STORE_IsMissing()) {
+            // never start on a pack that arrived damaged: its header is cancelled
+            const uint32_t none = 0;
+            PY25Q16_ProgramRaw(STORE_Physical(slot, 0), &none, sizeof none);
+        }
+    } else {
+        const bool write = id == 0x0754;
+        uint32_t offset = 0, ts;
+        uint16_t len = 0;
+        memcpy(&ts, d + (write ? 8 : 2), 4);
+        if (write) {
+            memcpy(&offset, d + 2, 4);
+            memcpy(&len, d + 6, 2);
+        }
+        if (ts != mb_port_timestamp(Port) || (bHasCustomAesKey && gIsLocked))
+            Reply.Status = MB_ERR_AUTH;
+        else if (len > size - (write ? 12u : 0u) || offset > STORE_ASSET_SIZE || len > STORE_ASSET_SIZE - offset)
+            Reply.Status = MB_ERR_SIZE;
+        else {
+            if (write)
+                PY25Q16_ProgramRaw(STORE_Physical(slot, 0) + offset, d + 12, len);
+            else
+                for (; offset < STORE_ASSET_SIZE; offset += 0x1000u)
+                    PY25Q16_EraseRaw(STORE_Physical(slot, 0) + offset);
+            if (!PY25Q16_IsHealthy())
+                Reply.Status = MB_ERR_SPI;
+        }
+    }
+    if (id == 0x0750) {
+        Reply.Header.Size = sizeof Reply - sizeof Reply.Header;
+        Reply.RunningSlot = running;
+        Reply.Loaded = !STORE_IsMissing();
+        Reply.Hdr = h;
+    }
+    SendReply(Port, &Reply, sizeof(Reply.Header) + Reply.Header.Size);
+    return id == 0x0756 && slot == running && Reply.Status == MB_OK;
 }
 
 NATIVE_CODE(misc) static void UartSlotCommand(uint32_t Port, const UART_Command_t *pUART_Command)
@@ -888,9 +1075,12 @@ void UART_HandleCommand(uint32_t Port)
         pUART_Command->Header.ID != 0x0730 && pUART_Command->Header.ID != 0x0736 &&
         pUART_Command->Header.ID != 0x0738)
         return;
+    // Waiting for its modules, the radio has loaded no settings: it only takes them.
+    if (STORE_IsMissing() && pUART_Command->Header.ID != 0x0514 && (pUART_Command->Header.ID & ~7u) != 0x0750)
+        return;
 
     // A PC reading or writing the configuration finds the VFO saved.
-    if (!APP_OverlayBusy())
+    if (!APP_OverlayBusy() && !STORE_IsMissing())
         SETTINGS_SaveVfoNow();
     switch (pUART_Command->Header.ID) {
         case 0x0514:
@@ -898,10 +1088,12 @@ void UART_HandleCommand(uint32_t Port)
             break;
 
         case 0x051B:
+            UART_LongForm(pUART_Command->Buffer);
             CMD_051B(Port, pUART_Command->Buffer);
             break;
 
         case 0x051D:
+            UART_LongForm(pUART_Command->Buffer);
             CMD_051D(Port, pUART_Command->Buffer);
             break;
 
@@ -935,6 +1127,21 @@ void UART_HandleCommand(uint32_t Port)
 #endif
 
 
+        // ---- asset pack of a firmware slot --------------------------------
+        case 0x0750:
+        case 0x0752:
+        case 0x0754:
+        case 0x0756:
+            if (APP_NativeBegin(NATIVE_APPS)) {
+                const bool restart = UartAssetCommand(Port, pUART_Command);
+                APP_NativeEnd();
+                if (restart) { // once the reply is sent: start again with the modules
+                    SYSTEM_DelayMs(300);
+                    NVIC_SystemReset();
+                }
+            }
+            break;
+
 #ifdef ENABLE_FEAT_F4HWN_OVERLAY_APPS
         // ---- overlay-app slot management ("Apps") -------------------------
         // Parallels the firmware-slot family (0x072x); targets the external-flash
@@ -953,70 +1160,27 @@ void UART_HandleCommand(uint32_t Port)
                 uint8_t Slot;
                 uint8_t Status;
                 uint8_t Hdr[sizeof(app_header_t)];
+                uint8_t Order; /* its position in the Apps menu, 0xFF none */
             } Reply;
             Reply.Header.ID = 0x0731;
-            Reply.Header.Size = 2 + sizeof(app_header_t);
+            Reply.Header.Size = 3 + sizeof(app_header_t);
             Reply.Slot = slot;
             Reply.Status = status;
             memcpy(Reply.Hdr, &hdr, sizeof(hdr));
+            Reply.Order = APP_SlotOrder(slot);
             SendReply(Port, &Reply, sizeof(Reply));
             break;
         }
 
-        case 0x0732: // app slot erase: wipe the 8 KiB slot region, but the app's tagged settings (see APP_SlotErase)
-        {
-            if (pUART_Command->Header.Size < 6u)
-                break;                         // needs Data[0] slot + Data[2..5] timestamp
-            gSerialConfigCountDown_500ms = 12; // keep serial mode alive (6 s)
-            uint8_t slot = pUART_Command->Data[0];
-            uint32_t ts = (uint32_t)pUART_Command->Data[2] | ((uint32_t)pUART_Command->Data[3] << 8) |
-                          ((uint32_t)pUART_Command->Data[4] << 16) | ((uint32_t)pUART_Command->Data[5] << 24);
-            uint8_t status = (ts != mb_port_timestamp(Port)) ? APP_ERR_AUTH : APP_SlotErase(slot);
-            struct __attribute__((packed)) {
-                Header_t Header;
-                uint8_t Slot;
-                uint8_t Status;
-            } Reply;
-            Reply.Header.ID = 0x0733;
-            Reply.Header.Size = 2;
-            Reply.Slot = slot;
-            Reply.Status = status;
-            SendReply(Port, &Reply, sizeof(Reply));
+        case 0x0732: // app slot erase
+        case 0x0734: // app slot write
+        case 0x0760: // app slot read
+        case 0x076A: // app slot order
+            if (APP_NativeBegin(NATIVE_APPS)) {
+                UartAppCommand(Port, pUART_Command);
+                APP_NativeEnd();
+            }
             break;
-        }
-
-        case 0x0734: // app slot write: program bytes at slot+offset (pre-erased)
-        {
-            if (pUART_Command->Header.Size < 12u)
-                break;
-            gSerialConfigCountDown_500ms = 12; // keep serial mode alive (6 s)
-            uint8_t slot = pUART_Command->Data[0];
-            uint32_t offset = (uint32_t)pUART_Command->Data[2] | ((uint32_t)pUART_Command->Data[3] << 8) |
-                              ((uint32_t)pUART_Command->Data[4] << 16) |
-                              ((uint32_t)pUART_Command->Data[5] << 24);
-            uint16_t len = (uint16_t)(pUART_Command->Data[6] | ((uint16_t)pUART_Command->Data[7] << 8));
-            uint32_t ts = (uint32_t)pUART_Command->Data[8] | ((uint32_t)pUART_Command->Data[9] << 8) |
-                          ((uint32_t)pUART_Command->Data[10] << 16) |
-                          ((uint32_t)pUART_Command->Data[11] << 24);
-            uint8_t status;
-            if (ts != mb_port_timestamp(Port))
-                status = APP_ERR_AUTH;
-            else if (len > pUART_Command->Header.Size - 12u)
-                status = APP_ERR_SIZE;
-            else
-                status = APP_SlotWrite(slot, offset, &pUART_Command->Data[12], len);
-            struct __attribute__((packed)) {
-                Header_t Header;
-                uint8_t Slot;
-                uint8_t Status;
-            } Reply;
-            Reply.Header.ID = 0x0735;
-            Reply.Header.Size = 2;
-            Reply.Slot = slot;
-            Reply.Status = status;
-            SendReply(Port, &Reply, sizeof(Reply));
-            break;
-        }
 
         case 0x073A:
         case 0x073C:
@@ -1081,8 +1245,15 @@ void UART_HandleCommand(uint32_t Port)
             gSerialConfigCountDown_500ms = 12; // keep serial mode alive (6 s)
             uint8_t slot = pUART_Command->Data[0];
             uint8_t status = APP_ValidateSlot(slot, NULL);
-            if (status == APP_OK)
+            app_header_t hdr;
+            if (status == APP_ERR_CAP && APP_SlotInfo(slot, &hdr) == APP_OK &&
+                (hdr.required_caps & APP_CAP_NATIVE))
+                status = APP_OK; // the page that declares a Falcon store: as it should be
+            if (!APP_OverlayBusy()) {
+                APP_SlotEnsureOrder(slot);
+                // Also when refused: an incompatible app is installed and listed all the same.
                 APP_NotifySlotChanged();
+            }
             struct __attribute__((packed)) {
                 Header_t Header;
                 uint8_t Slot;

@@ -38,6 +38,8 @@
 #endif
 
 #include "app/app.h"
+#include "app/aprs.h"
+#include "app/uart.h"
 
 
 #include "driver/backlight.h"
@@ -132,18 +134,33 @@ static __attribute__((noinline)) void MainInit(void)
     }
 #endif
 
-    /* The settings are read by the options module: without the store the
-     * radio stops on the MODULES MISSING screen before anything is saved
-     * (the multiboot selector above stays reachable at power-on). */
-    if (!SETTINGS_InitEEPROM())
+    /* The settings are read by the options module: without the whole store the
+     * radio stops here before anything is saved (the multiboot selector above
+     * stays reachable at power-on), and only takes the modules' pack from
+     * UV Studio, which restarts it. */
+    if (STORE_IsMissing() || !SETTINGS_InitEEPROM()) {
+        if (!STORE_IsMissing())
+            STORE_Stop(); /* a damaged options module */
+        gEeprom.BACKLIGHT_MAX = 10;
+        BACKLIGHT_SetBrightness(gEeprom.BACKLIGHT_MAX);
+#ifdef ENABLE_USB
+        VCP_Init();
+#endif
+        GUI_DisplayScreen();
         for (;;)
-            GUI_DisplayScreen();
+            UART_ServiceCommands();
+    }
 
     SETTINGS_WriteBuildOptions();
     SETTINGS_LoadCalibration();
     FKEYS_Load();
+    APP_DeclareStore(); /* its store bank, taken in the app pool */
 #ifdef ENABLE_FEAT_F4HWN_RXTX_LOG
     RXTX_LOG_Init();
+#endif
+
+#ifdef ENABLE_FEAT_F4HWN_APRS
+    APRS_Init(); /* its options and its log; the main loop starts it */
 #endif
 
     RADIO_ConfigureChannel(0, VFO_CONFIGURE_RELOAD);
@@ -264,6 +281,7 @@ void Main(void)
             __WFI();
         __enable_irq();
         if (gNextTimeslice) {
+            APRS_BgPoll();
             APP_Update();
             APP_TimeSlice10ms();
             if (gNextTimeslice_500ms) {

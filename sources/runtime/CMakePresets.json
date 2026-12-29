@@ -65,12 +65,13 @@
         "ENABLE_FEAT_F4HWN_MULTIBOOT_OVERLAY": true,
         "ENABLE_FEAT_F4HWN_RXTX_LOG": false,
         "ENABLE_FALCON_MESSAGES": true,
+        "ENABLE_FEAT_F4HWN_APRS": true,
         "ENABLE_AGC_SHOW_DATA": false,
         "ENABLE_UART_RW_BK_REGS": false,
         "ENABLE_SWD": false,
         "ENABLE_LARGE_HISTORY": false,
-        "VERSION_STRING_1": "4.1.0",
-        "VERSION_STRING_2": "4.1.0"
+        "VERSION_STRING_1": "5.0.0",
+        "VERSION_STRING_2": "5.0.0"
       }
     },
     {

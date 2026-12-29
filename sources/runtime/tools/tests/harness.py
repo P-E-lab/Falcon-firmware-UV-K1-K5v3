@@ -120,6 +120,7 @@ stub('PY25Q16_ReadPhysical', rd)
 stub('PY25Q16_ReadChecked', lambda a, p, n, *x: (rd(a, p, n), ret(1)))
 stub('PY25Q16_EndBatch', lambda *a: ret())
 stub('MB_Crc32Bytes', lambda p, n, *a: ret(zlib.crc32(bytes(u.mem_read(p, n)))))
+stub('MB_Crc32Continue', lambda c, p, n, *a: ret(zlib.crc32(bytes(u.mem_read(p, n)), c)))
 stub('ST7565_BlitFullScreen', lambda *a: ret())
 stub('UI_DisplayPopup', lambda p, *a: (popups.append(bytes(u.mem_read(p, 32)).split(b'\0')[0]), ret()))
 
@@ -175,7 +176,7 @@ def place_store(slot, image=store):
 
 
 def store_entry(index, image=store):
-    return struct.unpack_from('<3I', image, 0x20 + 16 + index * 12)
+    return struct.unpack_from('<3I', image, 0x4000 + 16 + index * 12)
 
 
 place_store(0)
@@ -194,10 +195,11 @@ while _i < len(_args):
     if not _args[_i].startswith('-flto'):
         out.append(_args[_i])
     _i += 1
-out += ['-c', str(Path(__file__).with_name('layout_probe.c')), '-o', str(B / 'layout_probe.o')]
+_probe = B / ('layout_probe.%d.o' % os.getpid())  # tests run in parallel
+out += ['-c', str(Path(__file__).with_name('layout_probe.c')), '-o', str(_probe)]
 subprocess.run(out, cwd=c['directory'], check=True)
-probe = ELFFile(open(B / 'layout_probe.o', 'rb'))
-L = struct.unpack('<11I', probe.get_section_by_name('.rodata.layout').data())
+L = struct.unpack('<11I', ELFFile(open(_probe, 'rb')).get_section_by_name('.rodata.layout').data())
+_probe.unlink()
 rxmode, vfooff, vfosize, prx, ptx, save, frx, ftx, txindex, rxindex, prio = L
 eep = addr('gEeprom')
 
@@ -211,14 +213,50 @@ assert 40 < menu_count < 100
 put8(addr('gMenuListCount'), menu_count)
 
 
-def install(module, slot):
-    data = module.read_bytes()
+# --- the app pool (apps/app_overlay.h) ----------------------------------------
+app_pages = {}
+
+
+def page_base(p):
+    return 0x102000 + 0x1000 * p if p < 128 else 0x1CA000 - (p - 127) * 0x1000
+
+
+def needs(h):
+    """Sectors past the header page: code, assets past their first 3840 bytes, log."""
+    return (h[4] + 4095) // 4096 + (max(h[12] - 0xF00, 0) + 4095) // 4096 + (h[7] >> 4 & 15)
+
+
+def make_map(pages):
+    body = struct.pack('<BB%dH' % len(pages), len(pages), 0, *pages)
+    return struct.pack('<H', zlib.crc32(body) & 0xFFFF) + body
+
+
+def install(module, slot, pages=None, order=0xFF):
+    """As UV Studio: a header of the fixed slots (version 1) becomes version 2,
+    the data go to free pages listed by the map."""
+    data = module.read_bytes() if hasattr(module, 'read_bytes') else module
+    data = data[:4] + struct.pack('<H', 2) + data[6:]
     h = struct.unpack('<IHBBIIHH16s16sIIHH', data[:64])
-    base = 0x102000 + 8192 * slot
-    flash[base:base + 8192] = b'\xff' * 8192
-    flash[base:base + 64] = data[:64]
-    flash[base + 4096:base + 4096 + h[4]] = data[64:64 + h[4]]
-    flash[base + 256:base + 256 + h[12]] = data[64 + h[4]:]
+    app_pages.pop(slot, None)
+    if pages is None:
+        used = set(sum(app_pages.values(), [])) | set(app_pages) | {slot}
+        free = [p for p in range(96, 192) if p not in used and not 0x18C000 <= page_base(p) < 0x198000]
+        pages = free[:needs(h)]
+    assert len(pages) == needs(h)
+    app_pages[slot] = list(pages)
+    code, assets = data[64:64 + h[4]], data[64 + h[4]:]
+    assert len(assets) == h[12]
+    n = (h[4] + 4095) // 4096
+    base = page_base(slot)
+    head = bytearray(b'\xff' * 4096)
+    head[:64], head[0x60] = data[:64], order
+    m = make_map(pages)
+    head[0x64:0x64 + len(m)] = m
+    head[0x100:0x100 + min(len(assets), 0xF00)] = assets[:0xF00]
+    flash[base:base + 4096] = head
+    rest = code.ljust(4096 * n, b'\xff') + assets[0xF00:]
+    for i, p in enumerate(pages):
+        flash[page_base(p):page_base(p) + 4096] = rest[4096 * i:4096 * i + 4096].ljust(4096, b'\xff')
     return h
 
 

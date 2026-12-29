@@ -373,6 +373,7 @@ static NATIVE_CODE(options) void SETTINGS_InitEEPROMNative(void)
 
     gSetting_set_tmr = Data[4] & 0x01;
     gSetting_nav_invert = Data[4] != 0xFF && ((Data[4] >> 2) & 0x01);
+    gSetting_vfo_dbm = Data[4] != 0xFF && ((Data[4] >> 1) & 0x01); // 5.0; 0 before
 
     // Warning
     // Be aware, Data[3] is use by Spectrum
@@ -450,8 +451,6 @@ NATIVE_CODE(misc) static void SETTINGS_LoadCalibration_N(void)
         gEeprom.BK4819_XTAL_FREQ_LOW = (Misc.BK4819_XtalFreqLow >= -1000 && Misc.BK4819_XtalFreqLow <= 1000)
                                            ? Misc.BK4819_XtalFreqLow
                                            : 0;
-        gEEPROM_1F8A = Misc.EEPROM_1F8A & 0x01FF;
-        gEEPROM_1F8C = Misc.EEPROM_1F8C & 0x01FF;
         gEeprom.VOLUME_GAIN = (Misc.VOLUME_GAIN < 64) ? Misc.VOLUME_GAIN : 50;
         gEeprom.DAC_GAIN = (Misc.DAC_GAIN < 16) ? Misc.DAC_GAIN : 8;
 
@@ -819,7 +818,7 @@ void SETTINGS_SaveSettings(void)
         tmp = tmp | (1 << 3);
     */
 
-    State[4] = (gSetting_set_tmr ? (1 << 0) : 0) | (gSetting_nav_invert << 2);
+    State[4] = (gSetting_set_tmr ? (1 << 0) : 0) | (gSetting_vfo_dbm << 1) | (gSetting_nav_invert << 2);
 
     tmp =
         (gSetting_set_inv << 0) | (gSetting_set_lck << 1) | (gSetting_set_met << 2) | (gSetting_set_gui << 3);

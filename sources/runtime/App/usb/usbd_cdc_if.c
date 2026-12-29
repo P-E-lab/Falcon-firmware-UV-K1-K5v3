@@ -76,7 +76,7 @@ static const uint8_t cdc_descriptor[] = {
 #endif
     0x00};
 
-USB_MEM_ALIGNX uint8_t read_buffer[128];
+USB_MEM_ALIGNX uint8_t read_buffer[64];
 // USB_MEM_ALIGNX uint8_t write_buffer[4];
 
 static cdc_acm_rx_buf_t client_rx_buf = {0};

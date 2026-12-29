@@ -103,7 +103,8 @@ static uint16_t f_bkr(uint8_t r)
     return 0;
 }
 
-static app_api_t api;
+static struct { falcon_api_t falcon; app_api_t api; } services; /* as the firmware lays them */
+#define api services.api
 static void f_sysread(uint32_t a, void *p, uint32_t n) { (void)a; memset(p, 0, n); }
 static int nsave; static char lastsave[80]; static void f_save(const void *m, unsigned n) { nsave++; snprintf(lastsave, sizeof lastsave, "%.2s:%.*s", (const char *)m, (int)n, (const char *)m + 4); }
 static int callSeen;
@@ -170,7 +171,7 @@ int main(void)
 
     /* app_main without its endless loop */
     struct data data;
-    api.api_size = sizeof(app_api_t), api.message_save = f_save, api.sys_storage_read = f_sysread;
+    api.api_size = sizeof(app_api_t), services.falcon.message_save = f_save, services.falcon.tag = FALCON_API_TAG, api.sys_storage_read = f_sysread;
     gapi = &api, D = &data;
     memset(&data, 0, sizeof data);
     asset(0, g.user, FMU_LEN);

@@ -60,6 +60,7 @@ uint8_t gSetting_set_tot = 0;
 uint8_t gSetting_set_ctr = 10;
 bool gSetting_set_inv = false;
 bool gSetting_nav_invert = false;
+bool gSetting_vfo_dbm = false;
 uint8_t gSetting_set_eot = 0;
 bool gSetting_set_lck = false;
 bool gSetting_set_met = 0;
@@ -92,8 +93,6 @@ uint32_t gChallenge[4];
 
 uint16_t gEEPROM_RSSI_CALIB[7][4];
 
-uint16_t gEEPROM_1F8A;
-uint16_t gEEPROM_1F8C;
 
 //
 // Cache-Based Architecture: channel attributes moved to Flash
@@ -153,20 +152,16 @@ uint8_t gFoundCDCSS;
 bool gEndOfRxDetectedMaybe;
 
 int16_t gVFO_RSSI[2];
-uint8_t gVFO_RSSI_bar_level[2];
 
 uint8_t gReducedService;
 uint8_t gBatteryVoltageIndex;
-bool gCssBackgroundScan;
 
 uint16_t gMenuCountdown;
 bool gPttWasReleased;
 bool gPttWasPressed;
-bool gHasVfoBackup;
 uint8_t gKeypadLocked;
 bool gFlagReconfigureVfos;
 uint8_t gVfoConfigureMode;
-bool gFlagResetVfos;
 bool gRequestSaveVFO;
 uint16_t gRequestSaveChannel;
 bool gRequestSaveSettings;

@@ -81,13 +81,15 @@ enum {
     MB_ERR_SPI,           /* external flash read/write timed out*/
     MB_ERR_SLOT,          /* slot or bank index out of range   */
     MB_ERR_AUTH,          /* write refused: timestamp mismatch */
-    MB_ERR_RAM_LOAD       /* restore stub RAM copy mismatch    */
+    MB_ERR_RAM_LOAD,      /* restore stub RAM copy mismatch    */
+    MB_ERR_MISMATCH = 11  /* asset pack of another build (v7)  */
 };
 
 /* CRC-32 (zlib) over a resident memory buffer.  Multiboot and overlay apps
  * share this implementation; keeping it here avoids carrying two identical
  * bitwise CRC loops in the MCU flash. */
 uint32_t MB_Crc32Bytes(const uint8_t *data, uint32_t len);
+uint32_t MB_Crc32Continue(uint32_t crc, const uint8_t *data, uint32_t len); /* crc: 0 to start */
 
 uint8_t MB_AppProgram(uint32_t address, const uint8_t *data, uint32_t length);
 uint8_t MB_StoreCRC(uint32_t addr, uint32_t len, uint32_t *out);
@@ -152,11 +154,12 @@ uint8_t MB_SlotWrite(uint8_t slot, uint32_t offset, const uint8_t *data, uint32_
 /*   0x0F0000  bank 4 config  (64 KiB)                 ]                      */
 /*   0x100000  multiboot state A (4 KiB marker)        ] shared               */
 /*   0x101000  multiboot state B (4 KiB marker)        ] redundant            */
-/*   0x102000..0x181FFF 64 app slots (8 KiB each), shared by all firmwares    */
-/*   0x182000..0x1A1FFF v7 Apps reserve (slots 64..79), unused by Falcon       */
-/*   0x1A2000..0x1C9FFF Falcon store banks, 32 KiB per firmware slot          */
-/*                      (v7 Apps reserve slots 80..99, see store_layout.h)    */
-/*   0x1CA000..0x1DDFFF v7 firmware asset zones, 16 KiB per firmware slot     */
+/*   0x102000..0x181FFF app pool, pages 0..127 (apps/app_overlay.h)           */
+/*   0x182000..0x187FFF Falcon POCSAG journal (24 KiB)                        */
+/*   0x188000..0x189FFF APRS log (8 KiB)                                      */
+/*   0x18A000..0x1C9FFF app pool, pages 191..128; Falcon store banks inside,  */
+/*                      0x18C000 + 48 KiB per firmware slot (store_layout.h)  */
+/*   0x1CA000..0x1DDFFF firmware asset zones, 16 KiB per firmware slot        */
 /*   0x1DE000..0x1FFFFF Sonic 4K reserve: Falcon channels/names/attributes     */
 /*                                                                            */
 /* Banks are 64 KiB for headroom; the live config footprint is ~44 KiB (max   */

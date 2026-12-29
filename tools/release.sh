@@ -4,7 +4,7 @@
 #   1. Falcon 1K and 4K one-file BINs (firmware/f4hwn.falcon-1k|4k.v<version>.bin),
 #      with each installer's margin
 #   2. every Falcon app, copied to Apps/Falcon apps (translations included)
-#   3. the emulation tests, 8 at a time, failures retried once alone
+#   3. the emulation tests, 3 at a time, failures retried once alone
 #      (4K: runtime + installer tests; 1K: runtime tests)
 #   4. Falcon-apps-v<version>.zip in build/release/
 #   5. SHA256SUMS over the tracked files (git add new files first)
@@ -12,6 +12,7 @@
 # firmware/), --4k (4K only), --sums-only.
 set -uo pipefail
 cd "$(dirname "$0")/.."
+renice -n 10 $$ >/dev/null
 export PATH="$HOME/falcon-toolchain/gcc/bin:$HOME/falcon-toolchain/venv/bin:$PATH"
 OUT=build/release
 LOG=$OUT/release.log
@@ -51,14 +52,15 @@ for E in $EDITIONS; do
     [ "$FIRMWARE" = 1 ] || break
     step "Falcon $E firmware"
     if { cmake --preset "S$E" -S sources/runtime -B "sources/runtime/build/S$E" -DTARGET=falcon.data &&
-         cmake --build "sources/runtime/build/S$E" -j &&
+         cmake --build "sources/runtime/build/S$E" -j3 &&
          python3 tools/build_payload.py sources/runtime sources/installer --name falcon.data --preset "S$E" &&
          cmake --preset S4K -S sources/installer -B sources/installer/build/S4K -DTARGET=falcon.installer \
              "-DINSTALL_EDITION=Falcon $E" &&
-         cmake --build sources/installer/build/S4K -j; } >>"$LOG" 2>&1; then
+         cmake --build sources/installer/build/S4K -j3; } >>"$LOG" 2>&1; then
         # UV Studio names a multiboot slot from the file name: "Falcon 4k" / "Falcon 1k"
         bin="firmware/f4hwn.falcon-$(echo "$E" | tr K k).v${VERSION}.bin"
-        cp sources/installer/build/S4K/falcon.installer.bin "$bin"
+        python3 tools/build_payload.py sources/runtime sources/installer --preset "S$E" --package \
+            sources/installer/build/S4K/falcon.installer.bin "$bin" >>"$LOG" 2>&1
         used=$(grep -a "FLASH:" "$LOG" | tail -1 | awk '{print $2}')
         ok "$(stat -f%z "$bin") B, installer margin $((120832 - used - 924)) B"
     else
@@ -93,15 +95,21 @@ if [ "$APPS" = 1 ]; then
     (cd Apps && zip -qr "../$OUT/Falcon-apps-v$VERSION.zip" "Falcon apps") && ok || ko
 fi
 
+# A time limit that also stops the programs the test started.
+cat >"$OUT/limit.sh" <<'EOF'
+#!/bin/sh
+exec perl -e '$t=shift;$p=fork;if(!$p){setpgrp;exec @ARGV}$SIG{ALRM}=sub{kill -9,$p;exit 124};alarm $t;waitpid $p,0;exit $?>>8' "$@"
+EOF
+chmod +x "$OUT/limit.sh"
 # 3. Tests, per edition (each against its own build).
 run_tests() { # $1 edition, $2.. test files
     local E=$1; shift
-    export FALCON_TEST_BUILD="$PWD/sources/runtime/build/S$E"
-    printf '%s\n' "$@" | xargs -P 8 -I{} sh -c 'perl -e "alarm 900; exec @ARGV" python3 "{}" >/dev/null 2>&1 || echo "{}"' >"$OUT/failed_$E.txt"
+    export OUT FALCON_TEST_BUILD="$PWD/sources/runtime/build/S$E"
+    printf '%s\n' "$@" | xargs -P 3 -I{} sh -c '"$OUT/limit.sh" 900 python3 "{}" >/dev/null 2>&1 || echo "{}"' >"$OUT/failed_$E.txt"
     local retried=""
     while read -r t; do
         [ -z "$t" ] && continue
-        out=$(perl -e "alarm 900; exec @ARGV" python3 "$t" 2>&1) || { retried="$retried $(basename "$t")"; echo "== $t" >>"$LOG"; echo "$out" | tail -20 >>"$LOG"; }
+        out=$("$OUT/limit.sh" 900 python3 "$t" 2>&1) || { retried="$retried $(basename "$t")"; echo "== $t" >>"$LOG"; echo "$out" | tail -20 >>"$LOG"; }
     done <"$OUT/failed_$E.txt"
     echo "$retried"
 }

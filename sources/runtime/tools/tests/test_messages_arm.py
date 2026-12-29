@@ -7,7 +7,7 @@ POCSAG page), newest first, with a marker between two sessions; delete
 clears one byte; CLEAR ALL deletes the messages and leaves the pages."""
 from harness import *
 
-BASE, SECTOR, SECTORS = 0x182000, 0x1000, 8
+BASE, SECTOR, SECTORS = 0x182000, 0x1000, 6
 HDR, REC = 12, 8           # sector header, record header (payload at +8)
 erases, programs = [], []
 

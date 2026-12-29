@@ -14,6 +14,7 @@
  *     limitations under the License.
  */
 
+#include "app/aprs.h"
 #include "app/pager.h"
 #include "scheduler.h"
 #ifdef ENABLE_FMRADIO
@@ -114,7 +115,7 @@ void SysTick_Handler(void)
 
     DECREMENT(gFoundCTCSSCountdown_10ms);
 
-    if (gCurrentFunction == FUNCTION_FOREGROUND && !gSingleScope && !PAGER_Awake()) // the scope and the pager need the receiver awake
+    if (gCurrentFunction == FUNCTION_FOREGROUND && !gSingleScope && !PAGER_Awake() && !gAprsRxActive) // the scope, the pager and APRS need the receiver awake
         DECREMENT_AND_TRIGGER(gBatterySaveCountdown_10ms, gSchedulePowerSave);
 
     if (gCurrentFunction == FUNCTION_POWER_SAVE)

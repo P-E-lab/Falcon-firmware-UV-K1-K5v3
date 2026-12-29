@@ -1,4 +1,4 @@
-"""CHIRP 4.1.0: RxMode with SGL SCOPE, SSWBip, SSWRng (0x00A00A) and ChSort (0x00A005), read and written
+"""CHIRP 5.0.0: RxMode with SGL SCOPE, SSWBip, SSWRng (0x00A00A) and ChSort (0x00A005), read and written
 as the firmware's settings.c does (4K and 1K)."""
 import ast, re, types
 from pathlib import Path
@@ -33,7 +33,7 @@ def a005(m):
 
 
 for edition in ('4k', '1k'):
-    path = ROOT / f'chirp/falcon{edition}.chirp.v4.1.0.py'
+    path = ROOT / f'chirp/falcon{edition}.chirp.v5.0.0.py'
     src = path.read_text()
     fmt = src.split('MEM_FORMAT = """', 1)[1].split('"""', 1)[0]
     assert re.search(r'u8 unused_a005:5,\s*ch_sort:1,\s*flashlight_rx:1,\s*vox_switch:1;', fmt)
@@ -91,5 +91,5 @@ for edition in ('4k', '1k'):
     m.flashlight_rx, m.vox_switch = 0, 1  # written bytes keep their other fields
     radio.set_settings([Setting('ch_sort', 1)])
     assert firmware_a005(a005(m)) == (False, True, True), hex(a005(m))
-print('PASS CHIRP 4.1.0: RxMode with SGL SCOPE, SSWBip, SSWRng and Tone in one byte, each kept when another '
+print('PASS CHIRP 5.0.0: RxMode with SGL SCOPE, SSWBip, SSWRng and Tone in one byte, each kept when another '
       'changes; ChSort in 0x00A005 (never written: LIST), as the firmware reads them (4K and 1K)')

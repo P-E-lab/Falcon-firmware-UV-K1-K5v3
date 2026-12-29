@@ -1,3 +1,4 @@
+#include "app/aprs.h"
 #include "app/pager.h"
 #include "apps/app_overlay.h"
 #include "app/monitor.h"
@@ -501,11 +502,8 @@ static bandparameters BParams[MAX_BANDS] __attribute__((section(".app_scratch_pa
 #ifdef ENABLE_FALCON_MESSAGES
 _Static_assert(sizeof(BParams) >= PAGER_SCRATCH_SIZE, "the POCSAG pager's page");
 #endif
-typedef struct {
-    uint32_t HFreqs;
-    bool HBlacklisted;
-    uint8_t code;
-    uint16_t HTimeS;
+typedef struct { // 8 bytes in RAM; the flash keeps HistoryStruct and the counts as they were
+    uint32_t HFreqs : 27, HBlacklisted : 1, timeHigh : 4;
     union {
         uint16_t record;
         struct {
@@ -515,11 +513,18 @@ typedef struct {
             uint16_t reserved : 1;
         };
     };
-} __attribute__((packed, aligned(2))) RamHistory;
-// Two-byte alignment keeps the ten-byte layout and permits native halfword access.
-_Static_assert(_Alignof(RamHistory) == 2, "History halfword alignment");
-_Static_assert(sizeof(RamHistory) == 10 && __builtin_offsetof(RamHistory, record) == sizeof(HistoryStruct),
-               "Packed RAM history and legacy prefix");
+    uint8_t code, timeLow;
+} RamHistory;
+_Static_assert(sizeof(RamHistory) == 8, "history in RAM");
+static unsigned HistTime(const RamHistory *h)
+{
+    return h->timeHigh << 8 | h->timeLow;
+}
+static void SetHistTime(RamHistory *h, unsigned s)
+{
+    h->timeLow = s;
+    h->timeHigh = s >> 8;
+}
 #define HISTORY_COUNTS_ADDR  (ADRESS_HISTORY + (HISTORY_SIZE + 1u) * sizeof(HistoryStruct))
 #define HISTORY_COUNTS_MAGIC 0x324E4352u
 _Static_assert(HISTORY_COUNTS_ADDR + 4 + HISTORY_SIZE * 2 <= ADRESS_FKEYS, "History before the FKeys sector");
@@ -543,7 +548,6 @@ SpectrumSettings settings = {
 
 
 static uint32_t currentFreq;
-static uint8_t rssiHistory[128] __attribute__((section(".app_scratch"), aligned(4)));
 static uint8_t nextBandToScanIndex = 0;
 static uint32_t ReadScanParameters(uint16_t channel);
 static uint8_t ScanListeningBandwidth(uint8_t mode);
@@ -553,7 +557,7 @@ uint16_t BOARD_gMR_fetchChannel(const uint32_t freq);
 static void LoadActiveScanFrequencies(void);
 
 static uint8_t bandCount = 0;
-static uint16_t bandChannels[MAX_BANDS] __attribute__((section(".app_scratch"), aligned(4)));
+static uint16_t bandChannels[MAX_BANDS] __attribute__((section(".app_scratch_ml"), aligned(4)));
 static bool selectionHelp;
 static uint16_t validChannelsCount = 0;
 
@@ -567,36 +571,6 @@ static int clamp(int v, int min, int max)
     return v <= min ? min : (v >= max ? max : v);
 }
 
-static void UpdateDBMaxAuto()
-{ //Zoom
-    scanInfo.rssiMax = 0;
-    scanInfo.rssiMin = 65535;
-    for (uint8_t i = 0; i < 127; i++) {
-        if (rssiHistory[i] > scanInfo.rssiMax) {
-            scanInfo.rssiMax = rssiHistory[i];
-        } else if (rssiHistory[i] < scanInfo.rssiMin) {
-            scanInfo.rssiMin = rssiHistory[i];
-        }
-    }
-
-    static uint8_t z = 5;
-    int newDbMax;
-    if (scanInfo.rssiMax > 0) {
-        newDbMax = Rssi2DBm(scanInfo.rssiMax);
-
-        if (newDbMax > settings.dbMax + z) {
-            settings.dbMax = settings.dbMax + z;
-        } else if (newDbMax < settings.dbMax - z) {
-            settings.dbMax = settings.dbMax - z;
-        } else {
-            settings.dbMax = newDbMax;
-        }
-    }
-
-    if (scanInfo.rssiMin > 0) {
-        settings.dbMin = Rssi2DBm(scanInfo.rssiMin);
-    }
-}
 
 
 BK4819_FilterBandwidth_t ACTION_NextBandwidth(BK4819_FilterBandwidth_t currentBandwidth, const bool dynamic,
@@ -1437,9 +1411,9 @@ static void DeleteHistoryItem(void)
     indexFs--;
 
     SetHistoryFreq(indexFs, 0);
-    history[indexFs].HBlacklisted = 0xFF;
+    history[indexFs].HBlacklisted = 1;
     history[indexFs].code = 0;
-    history[indexFs].HTimeS = 0;
+    SetHistTime(&history[indexFs], 0);
     history[indexFs].record = 0;
     if (historyListIndex >= indexFs && indexFs > 0) {
         historyListIndex = indexFs - 1;
@@ -1522,7 +1496,7 @@ void LoadHistory(void)
             SetHistoryFreq(position, History.HFreqs);
             history[position].HBlacklisted = History.HBlacklisted;
             history[position].code = History.code;
-            history[position].HTimeS = History.HTimeS;
+            SetHistTime(&history[position], History.HTimeS);
             if (countsMagic == HISTORY_COUNTS_MAGIC || countsMagic == 0x314E4352u)
                 PY25Q16_ReadBuffer(HISTORY_COUNTS_ADDR + 4 + position * 2,
                                    (uint8_t *)&history[position].record, 2);
@@ -1549,7 +1523,7 @@ NATIVE_CODE(misc) static void CompactHistory_N(void)
         SetHistoryFreq(i, 0);
         history[i].HBlacklisted = 0;
         history[i].code = 0;
-        history[i].HTimeS = 0;
+        SetHistTime(&history[i], 0);
         history[i].record = 0;
     }
 
@@ -1587,7 +1561,11 @@ void SaveHistory(void)
 
     PY25Q16_BeginBatch();
     for (uint16_t i = 0; i < indexFs; ++i) {
-        PY25Q16_WriteBuffer(ADRESS_HISTORY + i * sizeof(HistoryStruct), (uint8_t *)&history[i],
+        historyItem.HFreqs = history[i].HFreqs;
+        historyItem.HBlacklisted = history[i].HBlacklisted;
+        historyItem.code = history[i].code;
+        historyItem.HTimeS = HistTime(&history[i]);
+        PY25Q16_WriteBuffer(ADRESS_HISTORY + i * sizeof(HistoryStruct), (uint8_t *)&historyItem,
                             sizeof(HistoryStruct), false);
 #if defined(ENABLE_LARGE_HISTORY)
     }
@@ -1810,7 +1788,7 @@ static void RememberHistoryFrequency(uint32_t f, bool reception)
     for (uint16_t i = 0; i < indexFs; i++) {
         if (GetHistoryFreq(i) == qf) {
             foundIndex = i;
-            foundTime = history[i].HTimeS;
+            foundTime = HistTime(&history[i]);
             receptions = history[i].receptions;
             foundBlacklisted = history[i].HBlacklisted;
             foundCode = history[i].code;
@@ -1847,7 +1825,7 @@ static void RememberHistoryFrequency(uint32_t f, bool reception)
     SetHistoryFreq(0, f);
     history[0].HBlacklisted = foundBlacklisted;
     history[0].code = foundCode; // The code is preserved or updated correctly
-    history[0].HTimeS = foundTime;
+    SetHistTime(&history[0], foundTime);
     history[0].record = record;
 
     if (foundIndex == UINT16_MAX && indexFs < HISTORY_SIZE)
@@ -2102,10 +2080,6 @@ static bool InitScan()
 static void ResetModifiers(bool reload)
 {
     memset(StringC, 0, sizeof(StringC));
-    for (int i = 0; i < 128; ++i) {
-        if (rssiHistory[i] == RSSI_MAX_VALUE)
-            rssiHistory[i] = 0;
-    }
     if (reload)
         LoadActiveScanFrequencies();
     RelaunchScan();
@@ -2237,34 +2211,8 @@ static __attribute__((noinline)) void Measure(void)
 
     previousRssi = reference;
     const uint16_t displayRssi = ActivityEncode(scanInfo.rssi, dBmCorrTable[FREQUENCY_GetBand(scanInfo.f)]);
-    uint16_t count = GetStepsCount();
-    uint16_t i = scanInfo.i;
     if (!vfoScan)
         RecordActivity(scanInfo.f, statusScanChannel, displayRssi);
-
-    static uint8_t pixel;
-    if (count > 128) {
-        uint32_t diff = (scanInfo.f - SpectrumRangeStart) / 100;
-        uint32_t span = (SpectrumRangeStop - SpectrumRangeStart) / 100;
-        if (span > 0) {
-            pixel = (diff * 127) / span;
-            if (pixel < 128) {
-                rssiHistory[pixel] = rssi;
-            }
-        }
-    }
-
-    if (count <= 128) {
-        uint16_t base = 128 / count;
-        uint16_t rem = 128 % count;
-        uint16_t start = i * base + (i < rem ? i : rem);
-        uint16_t end = (i + 1) * base + ((i + 1) < rem ? (i + 1) : rem);
-        if (end > 128)
-            end = 128;
-        for (uint16_t j = start; j < end; ++j) {
-            rssiHistory[j] = rssi;
-        }
-    }
 }
 
 static void UpdateScanStep(bool inc)
@@ -2360,7 +2308,8 @@ static NATIVE_CODE(rf) void BlacklistNative(void)
         indexFs = HISTORY_SIZE - 1;
     SetHistoryFreq(indexFs, lastReceivingFreq);
     history[indexFs].HBlacklisted = true;
-    history[indexFs].HTimeS = history[indexFs].record = 0;
+    SetHistTime(&history[indexFs], 0);
+    history[indexFs].record = 0;
     history[indexFs].code = 0;
     historyListIndex = indexFs;
     ++indexFs;
@@ -4518,8 +4467,6 @@ static NATIVE_CODE(plot) void WaterfallListenRow(void)
 static NATIVE_CODE(plot) void RenderSpectrumNative()
 {
     activityBottom = waterfallOn ? ACTIVITY_WATERFALL_BOTTOM : ACTIVITY_PLOT_BOTTOM;
-    // Keep the existing settings bookkeeping; graphical scaling is independent.
-    UpdateDBMaxAuto();
     // The RX marker and its plotted sample share the existing captured reading.
     const uint16_t rxSample = (spectrumRxDbm + 192) * 2;
     if (isListening && spectrumRxDbm != INT16_MIN) {
@@ -4592,9 +4539,6 @@ static void DrawMeter(int line)
     uint8_t max_width_px = 90;
     const uint32_t frequency = currentState == STILL ? stillFreq : (isListening ? peak.f : scanInfo.f);
     uint8_t fill_px = Rssi2PX(scanInfo.rssi, frequency, 0, max_width_px);
-
-    settings.dbMax = -60;
-    settings.dbMin = -120;
 
     // Clear the current line in the frame buffer
     for (uint8_t px = 0; px < 128; px++) {
@@ -5270,10 +5214,10 @@ static __attribute__((noinline)) void UpdateListening(void)
         uint32_t qpeak = peak.f;
         for (uint16_t i = 0; i < indexFs; i++) {
             if (GetHistoryFreq(i) == qpeak) {
-                if (history[i].HTimeS < 3600) {
-                    history[i].HTimeS += 1;
+                if (HistTime(&history[i]) < 3600) {
+                    SetHistTime(&history[i], HistTime(&history[i]) + 1);
                 } else {
-                    history[i].HTimeS = 3599;
+                    SetHistTime(&history[i], 3599);
                 }
                 break;
             }
@@ -5546,6 +5490,7 @@ void APP_RunPocsag(void)
 void APP_RunSpectrum(void)
 {
     PAGER_Stop(); // the band table holds the pager's page
+    APRS_RxStop(); // and the scan tables its RX buffers
     SETTINGS_SaveVfoNow(); // the scanners reload the VFO from flash on exit
     if (gEeprom.FlashlightOnRX) {
         APP_FalconDisable();
@@ -5674,9 +5619,6 @@ void APP_RunSpectrum(void)
         isListening = true;
         newScanStart = true;
         RelaunchScan();
-        for (int i = 0; i < 128; ++i) {
-            rssiHistory[i] = 0;
-        }
         isInitialized = true;
         historyListActive = false;
         if (historySession) {
@@ -5829,6 +5771,7 @@ void APP_RunCurrentScanList(uint8_t list)
     if (mlWatch)
         list = MR_CHANNELS_LIST + 1;
     const bool allMemory = list == MR_CHANNELS_LIST + 1;
+    APRS_RxStop(); // its RX buffers are the scan tables, filled from here on
     LoadSettings();
     if (mlWatch) {
         mlGroup[0] = MLWatchGroup(0);
@@ -6491,7 +6434,7 @@ static void ClearHistory(uint8_t mode)
             if (!history[i].HBlacklisted) {
                 SetHistoryFreq(i, 0);
                 history[i].code = 0;
-                history[i].HTimeS = 0;
+                SetHistTime(&history[i], 0);
                 history[i].record = 0;
             }
         }
@@ -6502,7 +6445,7 @@ static void ClearHistory(uint8_t mode)
                 SetHistoryFreq(i, 0);
                 history[i].HBlacklisted = 0;
                 history[i].code = 0;
-                history[i].HTimeS = 0;
+                SetHistTime(&history[i], 0);
                 history[i].record = 0;
             }
         }
@@ -6896,7 +6839,7 @@ static inline __attribute__((always_inline)) void InvertHistoryRows(uint8_t y, u
 // y=255 measures the same layout without drawing or touching RF registers.
 static NATIVE_CODE(lists) uint8_t DrawHistoryRow(uint16_t index, const ListRow *row, uint8_t y)
 {
-    const uint16_t seconds = history[index].HTimeS;
+    const uint16_t seconds = HistTime(&history[index]);
     char time[8];
     if (seconds > 59)
         sprintf(time, "%02u:%02u", seconds / 60, seconds % 60);

@@ -82,10 +82,21 @@ static void UI_BeginCenterStrip(uint8_t line, uint8_t saved[128])
     memcpy(saved, gFrameBuffer[line], 128);
     memset(gFrameBuffer[line], 0, 128);
 }
+/* Only the columns that changed: a burst on the LCD's SPI is heard in the speaker (the meter moves
+ * during a reception). A few equal columns cost less than the command bytes of another run. */
 static void UI_EndCenterStrip(uint8_t line, const uint8_t saved[128], bool blit)
 {
-    if (blit && memcmp(saved, gFrameBuffer[line], 128))
-        ST7565_BlitLine(line);
+    const uint8_t *const now = gFrameBuffer[line];
+    for (unsigned x = 0; blit && x < 128; x++) {
+        if (saved[x] == now[x])
+            continue;
+        unsigned end = x + 1;
+        for (unsigned i = end; i < 128 && i < end + 5; i++)
+            if (saved[i] != now[i])
+                end = i + 1;
+        ST7565_DrawLine(x, line + 1, now + x, end - x);
+        x = end;
+    }
 }
 
 static void DrawLevelBar(uint8_t xpos, uint8_t line, uint8_t level, uint8_t bars, bool classic)
@@ -278,7 +289,28 @@ void UI_MAIN_PrintAGC(bool now)
 // Update only the activity strip. No RSSI read or RF/audio register write.
 __attribute__((noinline)) bool UI_ScanBlinkVisible(void)
 {
-    return ((gGlobalSysTickCounter / 50u) & 1u) == 0;
+    // Steady while a scan listens: each blink writes to the LCD, heard as a tick in the speaker.
+    return APP_VfoScanListening() || ((gGlobalSysTickCounter / 50u) & 1u) == 0;
+}
+
+/* VFODBM (DUAL only): the level of each VFO in dBm between the two, in the font of their parameters,
+ * at fixed places with equal margins: 23, "A-121", 24, "B-118", 23. Its strip is the RX and TX meters'.
+ * In the plot module, loaded for each Dual screen (UI_DualBigFrequencyNative) and twice a second. */
+static NATIVE_CODE(plot) void UI_DrawVfoLevels(const bool now)
+{
+    if (!gSetting_vfo_dbm || gEeprom.RX_MODE != RX_MODE_DUAL || gSingleScope || FUNCTION_IsRx() ||
+        gCurrentFunction == FUNCTION_TRANSMIT)
+        return;
+    uint8_t saved[128];
+    UI_BeginCenterStrip(3, saved);
+    for (uint8_t vfo = 0; vfo < 2 && APP_GetScanningVfo() > 1; vfo++) { // none during a VFO scan
+        char text[8] = "A ---";
+        if (gVFO_RSSI[vfo])
+            sprintf(text + 1, "%4d", gVFO_RSSI[vfo] / 2 - 160 + dBmCorrTable[gEeprom.VfoInfo[vfo].Band]);
+        text[0] += vfo;
+        UI_DrawText5x5(text, vfo ? 76 : 23, 25, 5);
+    }
+    UI_EndCenterStrip(3, saved, now);
 }
 
 static NATIVE_CODE(plot) void UI_RefreshDualActivity(void)
@@ -313,6 +345,7 @@ static NATIVE_CODE(plot) void UI_RefreshDualActivity(void)
             ST7565_DrawLine(8, line + 1, gFrameBuffer[line] + 8, sizeof(saved));
     } else
         dualRxArrowVisible = true;
+    UI_DrawVfoLevels(true);
 }
 
 /* Every 500 ms on the main screen, in the plot module (the resident wrapper below). */
@@ -347,8 +380,11 @@ static NATIVE_CODE(plot) void UI_MAIN_TimeSlice500msNative(void)
         if (APP_ScanSqlText(scanSQL)) {
             const unsigned y = gEeprom.RX_MODE == RX_MODE_SIMPLE ? (gSingleScope ? 17 : 49)
                                                                  : ((gEeprom.TX_VFO & 1u) ? 49 : 17);
+            uint8_t saved[25];
+            memcpy(saved, gFrameBuffer[y / 8], sizeof saved);
             UI_DrawScanSQL(scanSQL, y);
-            ST7565_DrawLine(0, y / 8 + 1, gFrameBuffer[y / 8], 25);
+            if (memcmp(saved, gFrameBuffer[y / 8], sizeof saved))
+                ST7565_DrawLine(0, y / 8 + 1, gFrameBuffer[y / 8], sizeof saved);
         }
 #ifdef ENABLE_FEAT_F4HWN // Blink Green Led for white...
         if (!FUNCTION_IsRx() && gSetting_set_eot > 0 && RxBlinkLed == 2) {
@@ -1154,6 +1190,8 @@ NATIVE_CODE(plot) void UI_DualBigFrequencyNative(void)
         s[7] = 0;
         UI_DisplayFrequency(s, 32, line, false);
     }
+    if (!scope)
+        UI_DrawVfoLevels(false);
 }
 
 /* The Dual layout is finished here: big digits (plot module), and for SGL SCOPE the selected

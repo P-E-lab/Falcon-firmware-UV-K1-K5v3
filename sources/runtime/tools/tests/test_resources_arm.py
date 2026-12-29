@@ -39,6 +39,11 @@ def gold(name):
   rows.insert(at+2,b'SSWRng\0'+bytes([h+8]))
   # 4.1.0: ChSort after ChName, the last id.
   at=next(i for i,row in enumerate(rows) if name(row)==b'ChName');rows.insert(at+1,b'ChSort\0'+bytes([h+9]))
+  # 5.0: the APRS entries after SSWRng, the last ids.
+  at=next(i for i,row in enumerate(rows) if name(row)==b'SSWRng')
+  for k,n in enumerate([b'AprsRx',b'AprsAk',b'AprsBn']):rows.insert(at+1+k,n.ljust(7,b'\0')+bytes([h+10+k]))
+  # 5.0: VFODBM after SetMet, the last id.
+  at=next(i for i,row in enumerate(rows) if name(row)==b'SetMet');rows.insert(at+1,b'VFODBM\0'+bytes([h+13]))
   value=b''.join(rows)
  return value
 scratch=0x20005000

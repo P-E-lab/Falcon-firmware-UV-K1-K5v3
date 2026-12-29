@@ -8,6 +8,10 @@ static VFO_Info_t *gFullWatchBackgroundVfo[4];
 static uint8_t gFullWatchCurrentBackground = 0xFFu;
 static uint8_t gFullWatchBackgroundCount;
 static uint8_t gFullWatchSequenceIndex = 0xFFu;
+/* Priority shown in place of the TX VFO, chosen by the VFO switch (GOGUFW 5.1.0): 0xFF for A/B.
+ * Kept across a reset, so a VFO reload keeps it while that priority stays in the list. */
+static uint8_t gFullWatchSelected = 0xFFu;
+static uint8_t gFullWatchPriorityMask; // priorities loaded by the last FullWatchInitialize
 
 void APP_FullWatchReset(void)
 {
@@ -38,8 +42,10 @@ static void FullWatchInitialize(void)
     if (gFullWatchForegroundVfo != NULL)
         return;
 
-    gFullWatchForegroundVfo = &gEeprom.VfoInfo[FullWatchReplacementVfo()];
+    VFO_Info_t *const replacement = &gEeprom.VfoInfo[FullWatchReplacementVfo()];
+    gFullWatchForegroundVfo = replacement;
     gFullWatchBackgroundCount = 0;
+    gFullWatchPriorityMask = 0;
 
     for (uint8_t priority = 0; priority < 4; priority++) {
         const uint16_t channel = gEeprom.SCANLIST_PRIORITY_CH[priority];
@@ -55,9 +61,18 @@ static void FullWatchInitialize(void)
             continue;
 
         VFO_Info_t *vfo = FullWatchLoadPriority(priority, channel);
-        if (vfo != NULL)
-            gFullWatchBackgroundVfo[gFullWatchBackgroundCount++] = vfo;
+        if (vfo == NULL)
+            continue;
+        gFullWatchPriorityMask |= 1u << priority;
+        // The selected priority takes the TX VFO's place, which watches in its slot.
+        if (priority == gFullWatchSelected) {
+            gFullWatchForegroundVfo = vfo;
+            vfo = replacement;
+        }
+        gFullWatchBackgroundVfo[gFullWatchBackgroundCount++] = vfo;
     }
+    if (gFullWatchForegroundVfo == replacement)
+        gFullWatchSelected = 0xFFu;
 }
 
 /* POCSAG on one VFO only, with three priorities or more (a cycle of 600 ms or more, longer than
@@ -151,4 +166,43 @@ static void FullWatchPromoteCurrentBackground(void)
     gRxVfo = gFullWatchForegroundVfo;
     gUpdateDisplay = true;
     gUpdateStatus = true;
+}
+
+/* VFO switch in Full Watch (GOGUFW 5.1.0): A -> B -> each priority -> A. A priority is shown and
+ * received in place of the last A/B, which keeps being watched in the priority's slot. */
+// In the misc module: it runs only on the VFO switch key.
+NATIVE_CODE(misc) static void FullWatchSelectNext_N(void)
+{
+    FullWatchInitialize();
+    // Positions: 0 A, 1 B, 2 + n priority n; the shown one after a promotion counts.
+    uint8_t pos = gEeprom.TX_VFO;
+    for (uint8_t i = 0; i < 4u; i++)
+        if (gFullWatchForegroundVfo == &gFullWatchPriorityVfo[i])
+            pos = i + 2u;
+    do
+        pos = pos >= 5u ? 0u : pos + 1u;
+    while (pos >= 2u && !(gFullWatchPriorityMask & (1u << (pos - 2u))));
+    gFullWatchSelected = 0xFFu;
+    if (pos < 2u)
+        gEeprom.TX_VFO = pos;
+    else
+        gFullWatchSelected = pos - 2u;
+    APP_FullWatchReset();
+    FullWatchInitialize();
+    gEeprom.RX_VFO = gEeprom.TX_VFO;
+    gTxVfo = &gEeprom.VfoInfo[gEeprom.TX_VFO];
+    gCurrentVfo = gRxVfo = gFullWatchForegroundVfo;
+    gRxVfoIsActive = false;
+    gRxReceptionMode = RX_MODE_NONE;
+    gDualVfoSchedule = false;
+    gDualVfoCountdown_10ms = FULL_WATCH_DWELL_10MS;
+    RADIO_SetupRegisters(true);
+}
+bool APP_FullWatchSelectNext(void)
+{
+    if (gEeprom.RX_MODE != RX_MODE_FULL || !APP_NativeBegin(NATIVE_MISC))
+        return false;
+    FullWatchSelectNext_N();
+    APP_NativeEnd();
+    return true;
 }

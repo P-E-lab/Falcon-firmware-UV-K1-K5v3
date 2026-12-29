@@ -36,7 +36,6 @@ bool PAGER_HandedOff(void);     /* meanwhile: no scan started (ML WATCH, the POC
 bool PAGER_FloorReset(void);    /* a scan starts: the POCSAG memories' noise learnt again (kept after a handoff: false) */
 bool PAGER_Carrier(uint16_t channel, uint16_t rssi); /* POCSAG scan: a carrier on that memory */
 void PAGER_Voiced(void);        /* the voice set-up written again (squelch opening): data again at the next tick */
-void PAGER_AfYield(bool yield); /* the battery read borrows the ADC from the rate finder, then gives it back */
 #else
 #define gPagerUnread    false
 #define PAGER_Setup()   0u
@@ -55,7 +54,6 @@ void PAGER_AfYield(bool yield); /* the battery read borrows the ADC from the rat
 #define PAGER_FloorReset() false
 #define PAGER_Carrier(c, r) ((void)(c), (void)(r), false)
 #define PAGER_Voiced() ((void)0)
-#define PAGER_AfYield(y) ((void)(y))
 #endif
 
 #endif

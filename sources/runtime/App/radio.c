@@ -1,3 +1,4 @@
+#include "app/aprs.h"
 #include "app/pager.h"
 #include "app/spectrum.h"
 /* Copyright 2025 OURO.SU
@@ -664,6 +665,7 @@ void RADIO_SetupRegisters(bool switchToForeground)
 static void RADIO_SetTxParametersEx(bool fm)
 {
     PAGER_Stop(); // the FSK modem left on would silence the microphone
+    APRS_RxStop();
     BK4819_FilterBandwidth_t Bandwidth = gCurrentVfo->CHANNEL_BANDWIDTH;
 
 #ifdef ENABLE_FEAT_F4HWN_NARROWER

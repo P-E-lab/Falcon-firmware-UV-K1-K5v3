@@ -43,8 +43,7 @@ static inline bool GUI_IsStandbyScreen(void)
 }
 
 extern uint8_t gAskForConfirmation;
-extern bool gAskToSave;
-extern bool gAskToDelete;
+#define gAskToSave false
 
 void GUI_DisplayScreen(void);
 void GUI_SelectNextDisplay(GUI_DisplayType_t Display);

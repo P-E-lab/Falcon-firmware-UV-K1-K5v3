@@ -132,6 +132,7 @@ extern uint8_t gSetting_set_tot;
 extern uint8_t gSetting_set_ctr;
 extern bool gSetting_set_inv;
 extern bool gSetting_nav_invert;
+extern bool gSetting_vfo_dbm; // VFODBM: the level of each VFO between them, DUAL only (5.0)
 extern uint8_t gSetting_set_eot;
 extern bool gSetting_set_lck;
 extern bool gSetting_set_met;
@@ -164,8 +165,6 @@ extern uint32_t gChallenge[4];
 
 extern uint16_t gEEPROM_RSSI_CALIB[7][4];
 
-extern uint16_t gEEPROM_1F8A;
-extern uint16_t gEEPROM_1F8C;
 
 typedef union {
     struct {
@@ -270,15 +269,14 @@ extern uint8_t gFoundCTCSS;
 extern uint8_t gFoundCDCSS;
 extern bool gEndOfRxDetectedMaybe;
 
-extern int16_t gVFO_RSSI[2];
-extern uint8_t gVFO_RSSI_bar_level[2];
+extern int16_t gVFO_RSSI[2]; // DUAL: averaged raw RSSI of each VFO, 0 not measured yet (VFODBM)
 
 // battery critical, limit functionality to minimum
 extern uint8_t gReducedService;
 extern uint8_t gBatteryVoltageIndex;
 
 // we are searching CTCSS/DCS inside RX ctcss/dcs menu
-extern bool gCssBackgroundScan;
+#define gCssBackgroundScan false
 
 
 enum { SCAN_REV = -1, SCAN_OFF = 0, SCAN_FWD = +1 };
@@ -287,10 +285,8 @@ extern AlarmState_t gAlarmState;
 extern uint16_t gMenuCountdown;
 extern bool gPttWasReleased;
 extern bool gPttWasPressed;
-extern bool gHasVfoBackup;
 extern bool gFlagReconfigureVfos;
 extern uint8_t gVfoConfigureMode;
-extern bool gFlagResetVfos;
 extern bool gRequestSaveVFO;
 extern uint16_t gRequestSaveChannel;
 extern bool gRequestSaveSettings;

@@ -230,6 +230,7 @@ SECTIONS
     .native_scope { KEEP(*(.native_scope)) KEEP(*(.native_scope.const)) }
     .native_spset { KEEP(*(.native_spset)) KEEP(*(.native_spset.const)) }
     .native_misc { KEEP(*(.native_misc)) KEEP(*(.native_misc.const)) }
+    .native_apps { KEEP(*(.native_apps)) KEEP(*(.native_apps.const)) }
   } >RAM
   ASSERT(SIZEOF(.native_menu)<=0x1000,"menu module exceeds 4 KiB")
   ASSERT(SIZEOF(.native_editor)<=0x1000,"editor module exceeds 4 KiB")
@@ -248,6 +249,7 @@ SECTIONS
   ASSERT(SIZEOF(.native_scope)<=0x1000,"scope module exceeds 4 KiB")
   ASSERT(SIZEOF(.native_spset)<=0x1000,"spset module exceeds 4 KiB")
   ASSERT(SIZEOF(.native_misc)<=0x1000,"misc module exceeds 4 KiB")
+  ASSERT(SIZEOF(.native_apps)<=0x1000,"apps module exceeds 4 KiB")
   ASSERT(!DEFINED(PAGER_RunNative) || __pager_scratch_end - __pager_scratch >= 720,"the POCSAG pager needs Spectre's 720-B band table")
   .fp_resources 0x91000000 : AT(0x91000000)
   { __fp_resources = .; KEEP(*(.fp_resources)) __fp_resources_end = .; }
@@ -279,6 +281,11 @@ SECTIONS
     KEEP(*(.app_scratch_pager))
     __pager_scratch_end = .;
     KEEP(*(.app_scratch))
+    /* APRS's RX buffers in the background (app/aprs.c, APRS_RAM_SIZE): from __app_scratch_start to
+       here at most. The tables of 4096 channels are larger, those of 1024 (Falcon 1K) are not
+       (and the installer has none: nothing to reserve). ML WATCH's groups follow: the main screen reads them outside its session. */
+    . = . > __app_scratch_start ? MAX(., __app_scratch_start + 2264) : .;
+    KEEP(*(.app_scratch_ml))
     . = ALIGN(4);
     _ebss = .;         /* define a global symbol at bss end */
     __bss_end__ = _ebss;

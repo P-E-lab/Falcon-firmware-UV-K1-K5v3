@@ -3,8 +3,8 @@ import ast, logging, re, types
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-D1K = ROOT / 'chirp/falcon1k.chirp.v4.1.0.py'
-D4K = ROOT / 'chirp/falcon4k.chirp.v4.1.0.py'
+D1K = ROOT / 'chirp/falcon1k.chirp.v5.0.0.py'
+D4K = ROOT / 'chirp/falcon4k.chirp.v5.0.0.py'
 
 
 def hello(path, wire):
@@ -23,6 +23,10 @@ def hello(path, wire):
 
 
 # Each driver accepts only its own edition.
+assert hello(D1K, 'FALCON 8.0/5.0K') == 'FALCON 1K 5.0.0'
+assert hello(D1K, 'FALCON 8.0/5.0').startswith('REFUSED')
+assert hello(D4K, 'FALCON 8.0/5.0') == 'FALCON 4K 5.0.0'
+assert hello(D4K, 'FALCON 8.0/5.0K').startswith('REFUSED')
 assert hello(D1K, 'FALCON 7.0/4.0K') == 'FALCON 1K 4.0.0'
 assert hello(D1K, 'FALCON 7.0/3.2K').startswith('REFUSED')   # 25 lists: its own 3.2.0 driver
 assert hello(D1K, 'FALCON 7.0/4.0').startswith('REFUSED')
@@ -52,9 +56,10 @@ tree = ast.parse(src)
 cls = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == 'UVK5RadioEgzumer')
 model = next(n.value.value for n in cls.body if isinstance(n, ast.Assign)
              and any(isinstance(t, ast.Name) and t.id == 'MODEL' for t in n.targets))
-assert model == 'UV-K1 / UV-K5 V3 Falcon 1K v4.1.0'
+assert model == 'UV-K1 / UV-K5 V3 Falcon 1K v5.0.0'
 node = next(n for n in cls.body if isinstance(n, ast.FunctionDef) and n.name == '_supports_navigation')
 tmp = {}
 exec(compile(ast.Module(body=[node], type_ignores=[]), str(D1K), 'exec'), tmp)
 assert tmp['_supports_navigation'](types.SimpleNamespace(_version_string=lambda: 'FALCON 1K 3.1.1'))
+assert tmp['_supports_navigation'](types.SimpleNamespace(_version_string=lambda: 'FALCON 1K 5.0.0'))
 print('PASS Falcon 1K CHIRP driver: own edition only, 1024 memories at 0x0000/0x4000/0x8000, bands 995..1024')

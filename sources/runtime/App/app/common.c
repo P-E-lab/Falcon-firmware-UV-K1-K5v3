@@ -1,4 +1,5 @@
 
+#include "app/app.h"
 #include "functions.h"
 #include "misc.h"
 #include "settings.h"
@@ -20,16 +21,17 @@ void COMMON_KeypadLockToggle()
 
 void COMMON_SwitchVFOs()
 {
-    gEeprom.TX_VFO ^= 1;
+    // Full Watch: A -> B -> priorities, without a VFO reload (GOGUFW 5.1.0).
+    if (!APP_FullWatchSelectNext()) {
+        gEeprom.TX_VFO ^= 1;
+        gFlagReconfigureVfos = true;
+    }
 
     if (gInputBoxIndex > 0) {
         gInputBoxIndex = 0;
-        gHasVfoBackup = false;
     }
 
     gRequestSaveSettings = 1;
-    gFlagReconfigureVfos = true;
-
     gRequestDisplayScreen = DISPLAY_MAIN;
 }
 
@@ -37,7 +39,6 @@ void COMMON_SwitchVFOMode()
 {
     if (gInputBoxIndex > 0) {
         gInputBoxIndex = 0;
-        gHasVfoBackup = false;
     }
 
     if (IS_MR_CHANNEL(gTxVfo->CHANNEL_SAVE)) { // swap to frequency mode

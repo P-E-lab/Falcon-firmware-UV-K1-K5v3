@@ -175,12 +175,15 @@ void BOARD_ADC_Init(void)
 void BOARD_ADC_GetBatteryInfo(uint16_t *pVoltage, uint16_t *pCurrent)
 {
     bool capture = APP_AfCaptureYieldAdc();
-    LL_ADC_REG_StartConversionSWStart(ADC1);
-    while (!LL_ADC_IsActiveFlag_EOS(ADC1))
-        ;
-    LL_ADC_ClearFlag_JEOS(ADC1);
-
-    *pVoltage = LL_ADC_REG_ReadConversionData12(ADC1);
+    // Two conversions, the first dropped, as F4HWN v8: the sample-and-hold may still have PA4's level.
+    for (unsigned n = 2; n; n--) {
+        LL_ADC_ClearFlag_EOS(ADC1);
+        LL_ADC_REG_StartConversionSWStart(ADC1);
+        while (!LL_ADC_IsActiveFlag_EOS(ADC1))
+            ;
+        *pVoltage = LL_ADC_REG_ReadConversionData12(ADC1);
+    }
+    LL_ADC_ClearFlag_EOS(ADC1);
     *pCurrent = 0;
     if (capture)
         APP_AfCaptureResumeAdc();

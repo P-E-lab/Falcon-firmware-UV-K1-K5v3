@@ -26,12 +26,12 @@ ts=0x12345678
 # Real app package (FSystemInfo, in the archive); full 8K image includes app config and arbitrary assets tail.
 package=(ROOT.parents[1]/'Apps/Falcon apps/FSystemInfo.app').read_bytes()
 def image(name,fill):
- data=bytearray(bytes([fill])*8192);data[:64]=package[:64];data[20:36]=name.ljust(16,b'\0')
+ data=bytearray(bytes([fill])*8192);data[:64]=package[:64];data[4]=2;data[20:36]=name.ljust(16,b'\0')
  size=struct.unpack_from('<I',package,8)[0];data[4096:4096+size]=package[64:64+size];return bytes(data)
 A=image(b'ORDER A',23);B=image(b'ORDER B',91)
 for port in [0,1]:
  request(port,0x0514,struct.pack('<I',ts))
- base1=0x102000;base2=0x180000
+ base1=0x102000;base2=0x140000
  flash[base1:base1+8192]=A;flash[base2:base2+8192]=B
  before=bytes(flash[:0x102000])+bytes(flash[0x182000:])
  images=[]
@@ -54,9 +54,9 @@ for port in [0,1]:
    assert reply==0x073F and data[12]==0 and struct.unpack_from('<I',data,8)[0]==zlib.crc32(img[sector:sector+4096])
  assert bytes(flash[base1:base1+8192])==B and bytes(flash[base2:base2+8192])==A
  assert bytes(flash[:0x102000])+bytes(flash[0x182000:])==before
- for slot in [0,63]:
+ for slot in [0,62]:
   reply,data=request(port,0x0736,bytes([slot]));assert reply==0x0737 and data[1]==0
- print('PASS actual UART handler permutation of slots 0/63 on port',port,': all 8192 bytes (code, assets, config) follow; CRC and headers valid')
+ print('PASS actual UART handler permutation of slots 0/62 on port',port,': all 8192 bytes (code, assets, config) follow; CRC and headers valid')
  # Refuse writes outside Apps, auth failures, unaligned erase, overflow, excess payload.
  count=len(changes)
  for command,payload,index in [

@@ -120,6 +120,18 @@ typedef enum CHANNEL_DisplayMode_t CHANNEL_DisplayMode_t;
 /* RX_MODE_SCOPE is only an argument of ACTION_SetRxMode: gEeprom.RX_MODE stays SIMPLE, gSingleScope set. */
 enum RXMode_t { RX_MODE_SIMPLE = 0, RX_MODE_DUAL = 1, RX_MODE_FULL = 2, RX_MODE_ML = 3, RX_MODE_SCOPE = 4 };
 extern bool gSingleScope; /* app/sscope.c */
+// After the memory of the lists (0x00A180-0x00A1C1, app/action.c): the APRS options (packed flags and a
+// marker), then MyCall. F4HWN v8's record, its addresses 0x00A18E and 0x00A190.
+#define APRS_SETTING_ADDR     0x00A1CEu
+#define APRS_SETTING_MAGIC    0xA8u
+#define APRS_OPT_LISTEN       0x01u   // AprsRx
+#define APRS_OPT_ACK          0x02u   // AprsAk
+#define APRS_OPT_BEACON       0x04u   // AprsBn
+#define APRS_OPT_MASK         0x07u
+#define SETTINGS_MY_CALL_ADDR 0x00A1D0u
+#define SETTINGS_MY_CALL_LEN  10u
+#define APRS_BEACON_FREQ_ADDR 0x00A1DAu // u32, 10 Hz: where AprsBn was turned on, the only frequency of its beacon
+
 extern bool gSswBip;      /* SGL SCOPE: beep on a signal off the VFO (app/sscope.c) */
 extern bool gSswNarrow;   /* SGL SCOPE: 8 channels each side instead of 15 (app/sscope.c) */
 typedef enum RXMode_t RXMode_t;

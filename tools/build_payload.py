@@ -1,9 +1,15 @@
 #!/usr/bin/env python3
-"""Build the external store and the one-file installer payload.
+"""Build the external store, the installer payload and the firmware file.
 
 Inputs : the runtime ELF/BIN (sources/runtime/build/<preset>, S4K by default).
-Outputs: sources/installer/App/install_payload.c (compressed runtime + store),
-         build/S4K/store.raw, runtime.raw and onefile-measurements.json.
+Outputs: sources/installer/App/install_payload.c (compressed runtime + store
+         bank), build/S4K/store.raw, runtime.raw, assets.pack and
+         onefile-measurements.json.
+
+With --package, joins the built installer and assets.pack into the firmware
+file: [installer][asset pack: FWA1 header + payload][trailer: "FWAT", image
+size, pack size, CRC-32 of both], F4HWN v7's package. UV Studio flashes the
+image and sends the pack to the slot's asset zone over the serial link.
 
 The store layout is described in sources/runtime/App/store_layout.h; its
 constants are read from that header so both sides always agree.
@@ -18,11 +24,12 @@ from pathlib import Path
 
 import lzma
 
-# Module ids follow NATIVE_MENU (1) .. NATIVE_MISC (17) in apps/app_overlay.h.
+# Module ids follow NATIVE_MENU (1) .. NATIVE_APPS (18) in apps/app_overlay.h.
 MODULES = ('menu', 'editor', 'rf', 'fm', 'vfo', 'scan', 'plot', 'lists', 'options', 'boot',
-           'menukeys', 'menuset', 'editkeys', 'messages', 'scope', 'spset', 'misc')
+           'menukeys', 'menuset', 'editkeys', 'messages', 'scope', 'spset', 'misc', 'apps')
 INTERNAL_FLASH = 120832            # 118 KiB application area
 INSTALL_MAGIC = 0x31534946         # "FIS1"
+TRAILER_MAGIC = 0x54415746         # "FWAT"
 
 
 def layout_constants(header):
@@ -100,14 +107,15 @@ def fill_asset_zone(sizes, capacity):
     return set(best[max(best)])
 
 
-def build_store(c, firmware, entries):
-    """Place entries in the virtual store; returns (image, placements)."""
+def build_store(c, firmware, entries, bank_only):
+    """Place entries in the virtual store; returns (image, placements). The
+    entries of bank_only never go to the asset zone, which comes later."""
     entries = [pad4(data) for data in entries]
-    asset = fill_asset_zone([len(data) for data in entries], c['STORE_JOURNAL'] - c['STORE_DATA_OFFSET'])
-    image = bytearray(c['STORE_DATA_OFFSET'])
+    asset = fill_asset_zone([0 if i in bank_only else len(data) for i, data in enumerate(entries)],
+                            c['STORE_ASSET_SIZE'] - c['STORE_PACK_OFFSET']) - bank_only
+    image = bytearray(b'\xff' * c['STORE_DATA_OFFSET'])
     placements = []
-    zones = [(c['STORE_DATA_OFFSET'], c['STORE_JOURNAL']),
-             (c['STORE_ASSET_SIZE'], c['STORE_SIZE'])]
+    zones = [(c['STORE_PACK_OFFSET'], c['STORE_ASSET_SIZE']), (c['STORE_DATA_OFFSET'], c['STORE_JOURNAL'])]
     cursor = list(start for start, _ in zones)
     for index, data in enumerate(entries):
         zone = 0 if index in asset else 1
@@ -124,18 +132,20 @@ def build_store(c, firmware, entries):
     header += b''.join(struct.pack('<3I', *p) for p in placements)
     assert c['STORE_HEADER_OFFSET'] + len(header) <= c['STORE_DATA_OFFSET']
     image[c['STORE_HEADER_OFFSET']:c['STORE_HEADER_OFFSET'] + len(header)] = header
-    for gap in range(c['STORE_HEADER_OFFSET'] + len(header), c['STORE_DATA_OFFSET']):
-        image[gap] = 0xFF
 
-    # FWA1 header: the asset-zone part of the store, journal page excluded.
-    payload_end = min(len(image), c['STORE_JOURNAL'])
-    payload = bytes(image[32:payload_end])
+    # FWA1 header of the asset zone.
+    payload = bytes(image[c['STORE_PACK_OFFSET']:cursor[0]])
     build_id = struct.pack('<8sII', b'FALCON', len(firmware), hw_crc(firmware))
     image[0:32] = struct.pack('<IHHII16s', c['STORE_FWA1_MAGIC'], 1, 32, len(payload),
                               zlib.crc32(payload), build_id)
-    used_asset = cursor[0]
-    used_bank = cursor[1] - c['STORE_ASSET_SIZE']
-    return bytes(image), placements, used_asset, used_bank
+    return bytes(image), placements, cursor[0], cursor[1] - c['STORE_ASSET_SIZE']
+
+
+def package(image, pack):
+    """UV Studio's firmware package (firmware-package.js)."""
+    assert len(image) <= INTERNAL_FLASH
+    body = image + pack
+    return body + struct.pack('<4I', TRAILER_MAGIC, len(image), len(pack), zlib.crc32(body))
 
 
 def main():
@@ -145,7 +155,15 @@ def main():
     p.add_argument('--objcopy', default='arm-none-eabi-objcopy')
     p.add_argument('--name', default='falcon.data')
     p.add_argument('--preset', default='S4K', help='runtime build preset: S4K or S1K')
+    p.add_argument('--package', nargs=2, type=Path, metavar=('INSTALLER_BIN', 'OUT'),
+                   help='only join a built installer and the asset pack')
     a = p.parse_args()
+    if a.package:
+        image = a.package[0].read_bytes()
+        pack = (a.runtime / 'build' / a.preset / 'assets.pack').read_bytes()
+        a.package[1].write_bytes(package(image, pack))
+        print('%s: installer %d / %d B, asset pack %d B' % (a.package[1].name, len(image), INTERNAL_FLASH, len(pack)))
+        return
 
     c = layout_constants(a.runtime / 'App/store_layout.h')
     build = a.runtime / 'build' / a.preset
@@ -158,34 +176,37 @@ def main():
     modules = [section(a.objcopy, elf, '.native_' + key, scratch) for key in MODULES]
     for key, data in zip(MODULES, modules):
         assert 0 < len(data) <= c['STORE_MODULE_MAX'], key
-    store, placements, used_asset, used_bank = build_store(c, firmware, [resources] + modules)
+    store, placements, used_asset, used_bank = build_store(
+        c, firmware, [resources] + modules, {1 + MODULES.index('apps')})
+    bank = store[c['STORE_HEADER_OFFSET']:]
 
-    raw = firmware + store
+    raw = firmware + bank
     # Raw LZMA1, lc = 0, lp = 1, pb = 1: the installer's decoder (App/pack_lzma.c)
     # is fixed to these, so its probability tables stay small (5.2 KiB of RAM).
     # lp = 1 (literals by 2-byte position, the Thumb halfwords) saves ~1.9 KB.
-    filters = [{'id': lzma.FILTER_LZMA1, 'preset': 9 | lzma.PRESET_EXTREME, 'lc': 0, 'lp': 1, 'pb': 1,
+    filters = [{'id': lzma.FILTER_LZMA1, 'preset': 9 | lzma.PRESET_EXTREME, 'lc': 0, 'lp': 1, 'pb': 1, 'nice_len': 32,
                 'dict_size': 1 << 18}]
     compressed = lzma.compress(thumb_filter(raw, True), format=lzma.FORMAT_RAW, filters=filters)
     assert thumb_filter(lzma.decompress(compressed, format=lzma.FORMAT_RAW, filters=filters), False) == raw
-    meta = [INSTALL_MAGIC, len(firmware), zlib.crc32(firmware), len(store), zlib.crc32(store),
+    meta = [INSTALL_MAGIC, len(firmware), zlib.crc32(firmware), len(bank), zlib.crc32(bank),
             len(compressed), zlib.crc32(raw), zlib.crc32(compressed)]
     rows = ''.join(','.join(map(str, compressed[i:i + 32])) + ',\n'
                    for i in range(0, len(compressed), 32))
     (a.installer / 'App/install_payload.c').write_text(
-        '/* Generated by tools/build_payload.py: compressed runtime + external store. */\n'
+        '/* Generated by tools/build_payload.py: compressed runtime + store bank. */\n'
         '#include <stdint.h>\n'
         'const uint32_t install_meta[8] = {' + ','.join('%uu' % x for x in meta) + '};\n'
         'const uint8_t install_payload[] = {\n' + rows + '};\n')
 
     (build / 'store.raw').write_bytes(store)
+    (build / 'assets.pack').write_bytes(store[:used_asset])
     (build / 'runtime.raw').write_bytes(firmware)
     report = {
         'runtime': len(firmware),
         'runtime_percent': round(len(firmware) * 100 / INTERNAL_FLASH, 2),
         'store': len(store),
         'store_asset_used': used_asset,
-        'store_asset_percent': round(used_asset * 100 / c['STORE_JOURNAL'], 2),
+        'store_asset_percent': round(used_asset * 100 / c['STORE_ASSET_SIZE'], 2),
         'store_bank_used': used_bank,
         'store_bank_percent': round(used_bank * 100 / c['STORE_BANK_SIZE'], 2),
         'resources': len(resources),

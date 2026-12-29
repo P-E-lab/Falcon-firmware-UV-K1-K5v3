@@ -29,7 +29,7 @@ fkeys = (SRC / 'fkeys/keys/fkeys_app.c').read_text()
 assert '{32, "POCSAG"}' in fkeys and 'BAND SCAN' not in fkeys and 'SPECTRE VFO' not in fkeys
 
 for edition in ('4k', '1k'):
-    src = (ROOT / f'chirp/falcon{edition}.chirp.v4.1.0.py').read_text()
+    src = (ROOT / f'chirp/falcon{edition}.chirp.v5.0.0.py').read_text()
     lst = ast.literal_eval(re.search(r'KEYACTIONS_LIST = (\[.*?\])', src, re.S).group(1))
     sup = ast.literal_eval(re.search(r'KEYACTIONS_SUPPORTED = (\[.*?\])', src).group(1))
     assert len(lst) == ids['ACTION_OPT_POCSAG'] + 1 == ids['ACTION_OPT_LEN'], (edition, len(lst))

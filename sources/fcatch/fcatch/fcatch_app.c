@@ -241,12 +241,12 @@ static void lookup_name(uint32_t f)
     if (!memory) return;
     uint32_t best = 201u; uint16_t match = 0xffffu;
     for (uint16_t i = 0; i < channels - BANDS; i++) {
-        const uint32_t c = A->memory_read(i, 0);
+        const uint32_t c = FALCON_API(A)->memory_read(i, 0);
         const uint32_t d = c > f ? c - f : f - c;
         if (c && d < best) { best = d; match = i; }
         if ((i & 31u) == 0) A->backlight_update();
     }
-    if (match != 0xffffu) A->memory_read(match, chname);
+    if (match != 0xffffu) FALCON_API(A)->memory_read(match, chname);
     chname[8] = 0;
 }
 static bool capture(uint32_t f)
@@ -403,9 +403,8 @@ __attribute__((section(".text.entry"))) void app_main(const app_api_t *api)
     if (!api || api->abi_major != 1 || api->api_level < 3 || api->api_size < 396) return;
     store_t store;
     A = api; G.st = &store;
-    memory = A->api_size >= offsetof(app_api_t, memory_read) + sizeof(A->memory_read) &&
-             A->falcon_memory_tag == 0x314d4346u && A->memory_read;
-    channels = memory ? (uint16_t)A->memory_read(0xffffu, 0) : 0;
+    memory = FALCON_HAS(A); /* Falcon 5.0 */
+    channels = memory ? (uint16_t)FALCON_API(A)->memory_read(0xffffu, 0) : 0;
     if (channels <= BANDS) memory = false;
     A->cfg_load((uint8_t *)&store, sizeof store);
     if (cfg.magic != STORE_MAGIC || cfg.count > HMAX || cfg.band > 2u || !memory) {

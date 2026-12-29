@@ -170,3 +170,37 @@ print('PASS three priorities: 6 positions, B twice; none on both VFOs, neither, 
       'or a POCSAG priority: each position once', flush=True)
 for ch in [10, 11, 50, 51, 52, 53]:
     attrs[ch] = 0
+
+# VFO switch in Full Watch (GOGUFW 5.1.0): the real long-2 action cycles A -> B -> each loaded
+# priority -> A; the priority is shown, received and transmitted in place of B, which keeps its
+# watch slot; it survives a VFO reset and goes away when a channel is reconfigured.
+for i, ch in enumerate([10, 11]):
+    call('RADIO_InitInfo', eep + vfooff + i * vfosize, ch, 14500000 + ch * 2500); put16(eep + i * 2, ch)
+for i, ch in enumerate([50, MR_MAX, 52, 50]):
+    put16(eep + prio + 2 * i, ch)
+put8(eep + rxmode, 2); put8(eep + txindex, 0); put8(addr('gScreenToDisplay'), 0); put32(addr('gCurrentFunction'), 0)
+stub('INPUTBOX_FrequencyIsActive', lambda *a: ret(0))
+call('APP_FullWatchReset'); call('FullWatchInitialize')
+chan = lambda p: struct.unpack('<H', u.mem_read(p + save, 2))[0]
+def shown():
+    tx = get8_eep = u.mem_read(eep + txindex, 1)[0]
+    p = call('APP_GetFullWatchDisplayVfo', tx) or eep + vfooff + tx * vfosize
+    return tx, chan(p)
+steps = []
+for _ in range(5):
+    call('ACTION_VfoAB')
+    tx, ch = shown()
+    assert chan(get32(addr('gRxVfo'))) == ch and get32(addr('gCurrentVfo')) == get32(addr('gRxVfo'))
+    steps.append((tx, ch))
+assert steps == [(1, 11), (1, 50), (1, 52), (0, 10), (1, 11)], steps
+call('ACTION_VfoAB'); assert shown() == (1, 50)
+seen = []
+for _ in range(4):
+    call('DualVfoAlternate'); seen.append(chan(get32(addr('gRxVfo'))))
+assert sorted(seen) == [10, 11, 50, 52], seen
+call('APP_FullWatchReset'); call('FullWatchInitialize'); assert shown() == (1, 50)
+put8(addr('gVfoConfigureMode'), 1); call('ProcessKey', 13, 0, 0)
+call('APP_FullWatchReset'); call('FullWatchInitialize'); assert shown() == (1, 11)
+put8(eep + rxmode, 1); call('ACTION_VfoAB'); assert shown() == (0, 10)
+print('PASS Full Watch VFO switch: A -> B -> P1 -> P3 -> A (missing/duplicate skipped), priority shown '
+      'and received in place of B, B still watched; kept across a reset, dropped on a channel change')

@@ -1,4 +1,4 @@
-# FGuide text: the 10 key reference sections of the Falcon 4K v4.1.0 guide (MESSAGES and POCSAG share one),
+# FGuide text: the 10 key reference sections of the Falcon 4K v5.0.0 guide (MESSAGES and POCSAG share one),
 # shortened in the radio's Keys Infos style. Uppercase ASCII only (3x5 font).
 # Each section: (home label, page title, [(key, description), ...]).
 # Lines read "KEY: DESCRIPTION", wrapped, as in the Keys Infos popups.
@@ -11,7 +11,7 @@ SECTIONS = [
         ("EXIT", "DELETE LAST DIGIT"),
         ("LONG EXIT", "NEW FREQ ENTRY"),
         ("LONG 1", "MEMORY CH TO FREQ MODE, SAME SETTINGS"),
-        ("LONG 2", "VFO A/B (NOT IN SINGLE)"),
+        ("LONG 2", "VFO A/B (NOT IN SINGLE). FULL WATCH: A, B, THEN EACH PRIORITY"),
         ("LONG 3", "FREQ / MEMORY MODE"),
         ("LONG 4", "STEP (SAVED IN MEMORY CH)"),
         ("LONG 5", "WIDE / NARROW"),
@@ -24,6 +24,11 @@ SECTIONS = [
         ("LONG *", "MEMORY CH: SCAN ITS LIST (LIST POCSAG: PAGES DECODED). A AND B IN FREQ MODE: SCAN A-B RANGE"),
         ("LONG F", "KEYPAD LOCK (SETLCK)"),
         ("FKEYS APP", "LONG AND F+ KEYS CAN BE REASSIGNED"),
+        ("MENUS 5.0:", ""),
+        ("VFODBM", "RX LEVEL OF A AND B, IN DUAL"),
+        ("APRSRX", "APRS RX IN BACKGROUND"),
+        ("APRSAK", "AUTO ACK OF APRS MESSAGES"),
+        ("APRSBN", "BEACON, ONLY ON THE TX FREQ WHERE SET ON"),
     ]),
     ("F SHORTCUTS", "F + KEY", [
         ("F+MENU", "FREQ MODE: NEW CH. MEMORY CH: EDIT/NEW/DEL CH"),
@@ -68,7 +73,7 @@ SECTIONS = [
         ("FMESSAGE", "OPEN THE FMESSAGE APP"),
         ("VOX", "VOX ON/OFF"),
         ("REVERSE FQ", "RX ON TX FREQ, TX ON RX FREQ"),
-        ("VFO A/B", "VFO A/B (NOT FOR M LONG)"),
+        ("VFO A/B", "SAME AS LONG 2 (NOT FOR M LONG)"),
     ]),
     ("SPECTRE SENTINEL", "SCANNER KEYS", [
         ("1", "SKIP THIS RX"),

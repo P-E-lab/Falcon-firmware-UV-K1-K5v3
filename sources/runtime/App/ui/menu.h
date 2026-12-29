@@ -114,9 +114,13 @@ enum {
     MENU_SET_AUDA, // AM audio profile (MENU_SET_AUD is the FM one)
     MENU_SSWBIP,   // SGL SCOPE: a beep when a signal appears in the scope off the VFO (4.1.0)
     MENU_SSWRNG,   // SGL SCOPE: the scope's range, NORMAL 15 or NARROW 8 channels each side (4.1.0)
-    MENU_CH_SORT   // MR arrow order: by list or by number (4.1.0)
+    MENU_CH_SORT,  // MR arrow order: by list or by number (4.1.0)
+    MENU_APRS,     // APRS received in the background (5.0, app/aprs.c)
+    MENU_APRS_ACK, // its direct messages acknowledged
+    MENU_APRS_BCN, // the APRS app's beacon sent at its interval, the app closed
+    MENU_VFO_DBM   // DUAL: the level of each VFO between them (5.0)
 };
-#define MENU_LAST_ID MENU_CH_SORT
+#define MENU_LAST_ID MENU_VFO_DBM
 
 static inline uint8_t MENU_PriorityIndex(uint8_t id)
 {

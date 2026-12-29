@@ -1,3 +1,4 @@
+#include "app/aprs.h"
 #include "app/pager.h"
 #include "app/monitor.h"
 /* Copyright 2023 Dual Tachyon
@@ -23,6 +24,7 @@
 #include "app/fkeys.h"
 #include "app/sscope.h"
 #include "app/app.h"
+#include "apps/app_overlay.h"
 #ifdef ENABLE_FLASHLIGHT
 #include "app/flashlight.h"
 #endif
@@ -96,9 +98,22 @@ static_assert(ARRAY_SIZE(ProcessKeysFunctions) == DISPLAY_N_ELEM);
 static uint32_t fullWatchRetuneTick, fullWatchCheckTick;
 static uint8_t fullWatchQuietReadings;
 
+// VFODBM: the level of the VFO being left, at the end of its visit (the receiver is settled), averaged
+// over four visits. Nothing read while the receiver sleeps (gRxIdleMode) or wakes up.
+static void SampleVfoLevel(void)
+{
+    if (!gSetting_vfo_dbm || gEeprom.RX_MODE != RX_MODE_DUAL || gRxIdleMode)
+        return;
+    const int16_t raw = BK4819_GetRSSI();
+    int16_t *level = &gVFO_RSSI[gEeprom.RX_VFO & 1u];
+    if (raw)
+        *level = *level ? (*level * 3 + raw + 2) / 4 : raw;
+}
+
 // H4WHN 6.1.0: retune, then arm the next 100-ms watch interval.
 static void DualVfoAlternate(void)
 {
+    SampleVfoLevel();
     fullWatchRetuneTick = gGlobalSysTickCounter;
     fullWatchQuietReadings = 0;
     if (gEeprom.RX_MODE == RX_MODE_FULL)
@@ -330,7 +345,6 @@ static void HandleFunction(void)
 void APP_StartListening(FUNCTION_Type_t function)
 {
     FullWatchPromoteCurrentBackground();
-    const unsigned int vfo = gEeprom.RX_VFO;
 
     if (gEeprom.RX_MODE != RX_MODE_SIMPLE) {
         gRxVfoIsActive = true;
@@ -349,9 +363,6 @@ void APP_StartListening(FUNCTION_Type_t function)
             BK1080_Init0();
     }
 #endif
-
-    // clear the other vfo's rssi level (to hide the antenna symbol)
-    gVFO_RSSI_bar_level[!vfo] = 0;
 
     GPIO_EnableAudioPath(); // a POCSAG channel heard too, as Ferrite's pager slot
     gEnableSpeaker = true;
@@ -773,7 +784,7 @@ void APP_Update(void)
         // PAGER_Awake: a request latched while ML WATCH scanned (no pager then) must not put the
         // receiver to sleep once the scan hands a POCSAG channel over: the wake's two dual-watch
         // turns would leave the pager on the VFO's own memory
-        if (gPttIsPressed || gKeyBeingHeld || gEeprom.BATTERY_SAVE == 0 || gCssBackgroundScan || PAGER_Awake() ||
+        if (gPttIsPressed || gKeyBeingHeld || gEeprom.BATTERY_SAVE == 0 || gCssBackgroundScan || PAGER_Awake() || gAprsRxActive ||
             !GUI_IsStandbyScreen()
 #ifdef ENABLE_FMRADIO
             || gFmRadioMode
@@ -805,6 +816,7 @@ void APP_Update(void)
             gPowerSave_10ms = power_save1_10ms;
             gRxIdleMode = false;
         } else if (gEeprom.RX_MODE == RX_MODE_SIMPLE || gCssBackgroundScan || goToSleep) {
+            SampleVfoLevel();
             gPowerSave_10ms = gEeprom.BATTERY_SAVE * 10;
             gRxIdleMode = true;
             goToSleep = false;
@@ -1087,51 +1099,6 @@ void CheckKeys(void)
     }
 }
 
-typedef enum {
-    SCAN_CSS_STATE_OFF,
-    SCAN_CSS_STATE_SCANNING,
-    SCAN_CSS_STATE_FOUND,
-    SCAN_CSS_STATE_FAILED
-} SCAN_CssState_t;
-
-uint8_t gScanCssResultCode;
-DCS_CodeType_t gScanCssResultType;
-SCAN_CssState_t gScanCssState;
-uint8_t scanHitCount;
-
-void Tone_TimeSlice10ms(void)
-{
-    uint32_t cdcssFreq;
-    uint16_t ctcssFreq;
-    BK4819_CssScanResult_t scanResult = BK4819_GetCxCSSScanResult(&cdcssFreq, &ctcssFreq);
-    if (scanResult == BK4819_CSS_RESULT_NOT_FOUND)
-        return;
-
-    if (scanResult == BK4819_CSS_RESULT_CDCSS) {
-        const uint8_t Code = DCS_GetCdcssCode(cdcssFreq);
-        if (Code != 0xFF) {
-            gScanCssResultCode = Code;
-            gScanCssResultType = CODE_TYPE_DIGITAL;
-            gScanCssState = SCAN_CSS_STATE_FOUND;
-            gUpdateStatus = true;
-        }
-    } else if (scanResult == BK4819_CSS_RESULT_CTCSS) {
-        const uint8_t Code = DCS_GetCtcssCode(ctcssFreq);
-        if (Code != 0xFF) {
-            if (Code == gScanCssResultCode && gScanCssResultType == CODE_TYPE_CONTINUOUS_TONE) {
-                if (++scanHitCount >= 2) {
-                    gScanCssState = SCAN_CSS_STATE_FOUND;
-                    gUpdateStatus = true;
-                }
-            } else
-                scanHitCount = 0;
-
-            gScanCssResultType = CODE_TYPE_CONTINUOUS_TONE;
-            gScanCssResultCode = Code;
-        }
-    }
-}
-
 bool APP_IsScreenSaverDisplayed(void)
 {
 #ifdef ENABLE_FEAT_F4HWN_LOGO_SAV
@@ -1284,7 +1251,6 @@ void APP_TimeSlice10ms(void)
         }
     }
 #endif
-    Tone_TimeSlice10ms();
     CheckKeys();
 #ifdef ENABLE_FMRADIO
     FM_TimeSlice10ms();
@@ -1354,7 +1320,6 @@ void APP_TimeSlice500ms(void)
             }
 
             cancelUserInputModes();
-            gHasVfoBackup = false;
         }
     }
 
@@ -1770,6 +1735,8 @@ Skip:
     }
 
     if (gVfoConfigureMode != VFO_CONFIGURE_NONE) {
+        // A channel change acts on A/B: show it again instead of a selected priority.
+        gFullWatchSelected = 0xFFu;
         if (gEeprom.RX_MODE != RX_MODE_SIMPLE) {
             RADIO_ConfigureChannel(0, gVfoConfigureMode);
             RADIO_ConfigureChannel(1, gVfoConfigureMode);
@@ -1782,16 +1749,12 @@ Skip:
 
         gFlagReconfigureVfos = true;
         gVfoConfigureMode = VFO_CONFIGURE_NONE;
-        gFlagResetVfos = false;
     }
 
     if (gFlagReconfigureVfos) {
         RADIO_SelectVfos();
 
         RADIO_SetupRegisters(true);
-
-        gVFO_RSSI_bar_level[0] = 0;
-        gVFO_RSSI_bar_level[1] = 0;
 
         gFlagReconfigureVfos = false;
 

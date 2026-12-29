@@ -16,5 +16,6 @@ for EDITION in 1K 4K; do
     cmake --preset S4K -S sources/installer -B sources/installer/build/S4K -DTARGET=falcon.installer \
         "-DINSTALL_EDITION=Falcon $EDITION"
     cmake --build sources/installer/build/S4K -j
-    cp sources/installer/build/S4K/falcon.installer.bin "firmware/f4hwn.falcon-$(echo "$EDITION" | tr K k).v${VERSION}.bin"
+    python3 tools/build_payload.py sources/runtime sources/installer --preset "$PRESET" --package \
+        sources/installer/build/S4K/falcon.installer.bin "firmware/f4hwn.falcon-$(echo "$EDITION" | tr K k).v${VERSION}.bin"
 done

@@ -205,6 +205,7 @@ static uint8_t ScanListRank(uint16_t channel, uint8_t list)
 // erased by a factory reset. Read in the module; written once it is unloaded (the flash write uses
 // its RAM).
 #define LIST_MEMORY 0x00A180u
+_Static_assert(LIST_MEMORY + 2u * (MR_CHANNELS_LIST + 3u) <= APRS_SETTING_ADDR, "the APRS options follow it");
 static uint8_t listMemoryRank; // the step to write (0: none) and its memory
 static uint16_t listMemoryChannel;
 NATIVE_CODE(misc) static uint16_t ListMemory(uint8_t rank)

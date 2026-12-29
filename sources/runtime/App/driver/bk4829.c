@@ -163,42 +163,25 @@ static uint16_t BK4819_ReadU16(void)
     return Value;
 }
 
-static void BK4819_WriteU8(uint8_t Data)
+static __attribute__((noinline)) void BK4819_WriteBits(uint32_t Data, unsigned n)
 {
-    unsigned int i;
     SCL_Reset();
-    for (i = 0; i < 8; i++) {
-        if ((Data & 0x80) == 0)
-            SDA_Reset();
-        else
+    Data <<= 32 - n;
+    do {
+        if (Data >> 31)
             SDA_Set();
+        else
+            SDA_Reset();
         SYSTICK_DelayUs(1);
         SCL_Set();
         SYSTICK_DelayUs(1);
         Data <<= 1;
         SCL_Reset();
         SYSTICK_DelayUs(1);
-    }
+    } while (--n);
 }
-
-static void BK4819_WriteU16(uint16_t Data)
-{
-    unsigned int i;
-    SCL_Reset();
-    for (i = 0; i < 16; i++) {
-        if ((Data & 0x8000) == 0)
-            SDA_Reset();
-        else
-            SDA_Set();
-        SYSTICK_DelayUs(1);
-        SCL_Set();
-        Data <<= 1;
-        SYSTICK_DelayUs(1);
-        SCL_Reset();
-        SYSTICK_DelayUs(1);
-    }
-}
-
+#define BK4819_WriteU8(d) BK4819_WriteBits((uint8_t)(d), 8)
+#define BK4819_WriteU16(d) BK4819_WriteBits((uint16_t)(d), 16)
 
 //uint16_t regs_cache[128] = {[0 ... 127] = 0xFFFF};
 uint16_t reg_30_cache = 0xFFFF;

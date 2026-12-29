@@ -26,7 +26,7 @@ flash[corrupt] ^= 1
 call('APP_InvalidateNative'); assert call('APP_NativeBegin', 1) == 0
 assert u.mem_read(addr('missing'), 1)[0] == 0, 'a damaged module is not a missing store'
 flash[corrupt] ^= 1
-binding = store_physical(4, 0x28)                 # store header runtime_crc
+binding = store_physical(4, 0x4008)                 # store header runtime_crc
 flash[binding] ^= 1
 call('APP_InvalidateNative'); assert call('APP_NativeBegin', 1) == 0
 assert u.mem_read(addr('missing'), 1)[0] == 1, 'another build is reported as missing'

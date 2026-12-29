@@ -34,6 +34,7 @@
 #include "ui/helper.h"
 #include "ui/ui.h"
 #include "ui/status.h"
+#include "app/aprs.h"
 #include "app/pager.h"
 #include "ui/main.h"
 #include "ui/menu.h"
@@ -189,11 +190,31 @@ void UI_DisplayStatus()
 
     // POCSAG on the VFO: a page not seen yet, the envelope drawn as the lock (light in the bar),
     // its flap dark, after the F/lock slot.
+    uint8_t badgeEnd = 0; // the first column free after it
     if (gPagerUnread) {
         static const uint8_t envelope[7] = {0x3E, 0x3A, 0x36, 0x2E, 0x36, 0x3A, 0x3E};
         for (unsigned i = 0; i < sizeof envelope; ++i)
             gStatusLine[POS_ENVELOPE + i] |= envelope[i];
+        badgeEnd = POS_ENVELOPE + 7;
     }
+#ifdef ENABLE_FEAT_F4HWN_APRS
+    // APRS frames received since the APRS app was open: their count, or M for a direct message, in a
+    // light box (F4HWN v8's badge), in the envelope's place (a POCSAG page first).
+    else {
+        const uint8_t message = APRS_MessageUnread(), n = message ? 0 : APRS_Unread();
+        if (message || n) {
+            if (message)
+                strcpy(str, "M");
+            else
+                sprintf(str, "%u", n);
+            const unsigned w = 4u * strlen(str) - 1u;
+            GUI_DisplaySmallest(str, (uint8_t)(POS_ENVELOPE + (9u - w) / 2u), 1, true, true);
+            for (unsigned i = 0; i < 9; ++i)
+                gStatusLine[POS_ENVELOPE + i] ^= i % 8u ? 0x7F : 0x3E;
+            badgeEnd = POS_ENVELOPE + 9;
+        }
+    }
+#endif
 
     const uint8_t batteryText = gSetting_battery_text;
     if (batteryText == 1) {
@@ -212,7 +233,7 @@ void UI_DisplayStatus()
          * as the Dual-VFO parameter labels. */
         const uint8_t percentPos = (uint8_t)(127 - (strlen(percent) * 6));
         const uint8_t voltagePos = (uint8_t)(percentPos - 5 - (strlen(str) * 6));
-        if (!gPagerUnread || voltagePos > POS_ENVELOPE + 7) // at 100 % the voltage gives way to the envelope
+        if (!badgeEnd || voltagePos > badgeEnd) // at 100 % the voltage gives way to the envelope
             Status_DrawTinyText(voltagePos, 1, str);
 
         /* Keep the % at the same right-hand position, while leaving one
