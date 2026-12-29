@@ -64,7 +64,7 @@ Falcon screens, in order:
 - `Falcon apps/FSnake.app`: Snake game (formerly Snake F).
 - `Falcon apps/Translations`: FirstAid and FSurvival in French (FR), Spanish (ES) and Polish (PL).
 - `Falcon apps/FMessage.app` and `Falcon apps/FMessageOption.app`: messaging between radios (FMessage 5.0.0) and its settings ("FMessOption" in the apps list). Install both.
-- `F4WHN apps`: the 46 official F4HWN apps available (version 6.3.0), optional.
+- `F4WHN apps`: the 49 official F4HWN apps available (version 8.0.0, without RFLog and AirCopy), optional.
 - `chirp/falcon4k.chirp.v5.0.0.py`: Falcon 4K CHIRP driver, with the four priority channels, SetRxG and the REVERSE FQ, MESSAGES, FMESSAGE and POCSAG shortcuts, the band presets, 30 lists, the SCAN and DISPLAY menus and the FKeys key table.
 - `chirp/falcon1k.chirp.v5.0.0.py`: Falcon 1K CHIRP driver (memories 995 to 1024: the bands). It accepts Falcon 1K 4.x / 5.0 only; each driver refuses the other edition.
 - `sources/runtime`: complete firmware sources, drivers and embedded dependencies.

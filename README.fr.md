@@ -64,7 +64,7 @@ Firmware pour UV-K1 / K5(v3), dérivé de [Sonic](https://github.com/Robby69400/
 - `Falcon apps/FSnake.app` : jeu Snake (anciennement Snake F).
 - `Falcon apps/Translations` : FirstAid et FSurvival en français (FR), espagnol (ES) et polonais (PL).
 - `Falcon apps/FMessage.app` et `Falcon apps/FMessageOption.app` : messagerie entre radios (FMessage 5.0.0) et ses réglages (« FMessOption » dans la liste des apps). Les installer ensemble.
-- `F4WHN apps` : les 46 applications officielles F4HWN disponibles (version 6.3.0), optionnelles.
+- `F4WHN apps` : les 49 applications officielles F4HWN disponibles (version 8.0.0, sans RFLog ni AirCopy), optionnelles.
 - `chirp/falcon4k.chirp.v5.0.0.py` : pilote CHIRP de la Falcon 4K, avec les quatre canaux prioritaires, SetRxG et les raccourcis REVERSE FQ, MESSAGES, FMESSAGE et POCSAG, les bandes preset, les 30 listes, les menus SCAN et DISPLAY et la table des touches FKeys.
 - `chirp/falcon1k.chirp.v5.0.0.py` : pilote CHIRP de la Falcon 1K (mémoires 995 à 1024 : les bandes). Il n'accepte que Falcon 1K 4.x / 5.0 ; chaque pilote refuse l'autre édition.
 - `sources/runtime` : sources complètes du firmware, pilotes et dépendances embarquées.

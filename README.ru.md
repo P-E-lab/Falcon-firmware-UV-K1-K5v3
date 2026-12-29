@@ -64,7 +64,7 @@
 - `Falcon apps/FSnake.app`: игра «Змейка» (ранее Snake F).
 - `Falcon apps/Translations`: FirstAid и FSurvival на французском (FR), испанском (ES) и польском (PL).
 - `Falcon apps/FMessage.app` и `Falcon apps/FMessageOption.app`: обмен сообщениями между радиостанциями (FMessage 5.0.0) и его настройки («FMessOption» в списке приложений). Установите оба.
-- `F4WHN apps`: 46 доступных официальных приложений F4HWN (версия 6.3.0), по желанию.
+- `F4WHN apps`: 49 доступных официальных приложений F4HWN (версия 8.0.0, без RFLog и AirCopy), по желанию.
 - `chirp/falcon4k.chirp.v5.0.0.py`: драйвер CHIRP для Falcon 4K, с четырьмя приоритетными каналами, SetRxG и ярлыками REVERSE FQ, MESSAGES, FMESSAGE и POCSAG, пресетами диапазонов, 30 списками, меню SCAN и DISPLAY и таблицей клавиш FKeys.
 - `chirp/falcon1k.chirp.v5.0.0.py`: драйвер CHIRP для Falcon 1K (ячейки памяти 995–1024: диапазоны). Принимает только Falcon 1K 4.x / 5.0; каждый драйвер отказывается работать с другой редакцией.
 - `sources/runtime`: полные исходники прошивки, драйверы и встроенные зависимости.
