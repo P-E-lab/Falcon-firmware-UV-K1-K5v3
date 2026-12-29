@@ -7,8 +7,8 @@ for f in sorted(apps.glob('*.app')):
  assert call('app_read_validated_header',0,0x20006000)==0,f.name
  assert h[10]==0x20000280 and h[5]==zlib.crc32(f.read_bytes()[64:64+h[4]])
  assert h[13]==(zlib.crc32(f.read_bytes()[64+h[4]:])&65535)
-assert len(list(apps.glob('*.app')))==46  # the F4HWN 6.3.0 apps of the archive
-print('PASS all 40 official packages: real ARM loader header validation, API/capabilities/VMA and code/asset CRCs',flush=True)
+assert len(list(apps.glob('*.app')))==49  # the F4HWN 8.0.0 apps, without RFLog and AirCopy
+print('PASS all 49 official packages: real ARM loader header validation, API/capabilities/VMA and code/asset CRCs',flush=True)
 api=(addr('app_services')+36);a=bytes(u.mem_read(api,396))
 assert a[0:2]==bytes([1,5]) and struct.unpack_from("<H",a,2)[0]==440  # 5.0: F4HWN v8's table, Falcon's extensions before it
 assert get32(api-4)==0x31584546 and get32(api-8)==36 and all(get32(api-36+4*i)&1 for i in range(7))
@@ -46,13 +46,13 @@ with open(B/'api3_probe.o','rb') as ff:buf=ELFFile(ff).get_section_by_name('.rod
 Q=dict(zip(fields,struct.unpack('<%dI'%(len(buf)//4),buf)))
 state=addr('app_state');eep=addr('gEeprom')
 # Mailbox: target compatibility, bounded messages, one-shot sender read.
-aprstx=install(apps/'APRSTX.app',0);install(apps/'APRSEdit.app',1)
-put8(state+Q['run_slot'],0);u.mem_write(0x20006000,b'APRS Edit\0');u.mem_write(0x20006100,bytes(range(64)))
+install(apps/'CWMem.app',0);install(apps/'CWMemEdit.app',1)
+put8(state+Q['run_slot'],0);u.mem_write(0x20006000,b'CW Mem Edit\0');u.mem_write(0x20006100,bytes(range(64)))
 assert call('app_handoff',0x20006000,0x20006100,64)==1
 put8(state+Q['handoff_unread'],1)
 assert call('app_handoff_read',0x20006200,8,0x20006300)==32
 assert bytes(u.mem_read(0x20006200,8))==bytes(range(8))
-assert bytes(u.mem_read(0x20006300,16)).split(b'\0')[0]==b'APRS TX'
+assert bytes(u.mem_read(0x20006300,16)).split(b'\0')[0]==b'CW Mem'
 assert call('app_handoff_read',0,0,0)==0xffffffff
 u.mem_write(0x20006000,b'NOT INSTALLED\0');assert call('app_handoff',0x20006000,0,0)==0
 print('PASS app hand-off target validation, 32-byte clamp, short reads, sender name and one-shot mailbox',flush=True)

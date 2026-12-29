@@ -93,13 +93,12 @@ def store_physical(slot, offset):
 
 def valid_range(a, n):
     slots_end = SLOT_BASE + 5 * SLOT_STRIDE
-    store_end = STORE_BANK_BASE + 5 * STORE_BANK_SIZE
-    return (SLOT_BASE <= a <= slots_end and n <= slots_end - a) or \
-           (STORE_BANK_BASE <= a <= store_end and n <= store_end - a)
+    return any(lo <= a <= hi and n <= hi - a for lo, hi in
+               ((SLOT_BASE, slots_end), (0x102000, 0x182000), (0x18A000, 0x1CA000)))   # slots, app pool
 
 
 def read(a, p, n, *_):
-    assert valid_range(a, n) or 0x102000 <= a <= 0x162000 - n, hex(a)   # the app headers: read only
+    assert valid_range(a, n), hex(a)
     u.mem_write(p, bytes(flash[a:a + n]))
     ret()
 

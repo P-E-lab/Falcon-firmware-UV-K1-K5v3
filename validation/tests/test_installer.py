@@ -1,5 +1,5 @@
 """Actual linked ARM installer, hardware/NOR mocked: slot selection, store
-placement, Apps protection, power cuts and damaged payloads."""
+placement, power cuts and damaged payloads."""
 from installer_harness import *
 
 stub('progress', lambda *_: ret())
@@ -74,35 +74,6 @@ sim.update(mark=3, internal_matches=False)
 reset(); writes.clear(); restores.clear()
 assert run() == 6 and not writes and not restores
 print('PASS corrupt marker: Main installed when slot 0 holds none, refused when it holds one', flush=True)
-
-# Apps of another firmware in the store bank: refuse before erasing anything.
-fresh(3)
-bank = store_physical(3, STORE_ASSET_SIZE) + 0x2000
-flash[bank:bank + 4] = struct.pack('<I', 0x31504146)                 # "FAP1"
-assert run() == 0x10 and not writes and not restores
-print('PASS Apps found in the store bank: installation refused, nothing erased', flush=True)
-
-
-# The v8 app pool: an app whose map lists a page of the bank is refused, a
-# Falcon store's own declaration (APP_CAP_NATIVE) and other pages are not.
-def pool_app(slot, pages, caps=0):
-    base = 0x102000 + 0x1000 * slot
-    body = struct.pack('<BB%dH' % len(pages), len(pages), 0, *pages)
-    flash[base:base + 64] = struct.pack('<IHBBIIHH16s16sIIHH', 0x31504146, 2, 1, 5, 4096 * len(pages), 0, 0, 1,
-                                        b'APP', b'1', 0x20000280, caps, 0, 0)
-    flash[base + 0x64:base + 0x66 + len(body)] = struct.pack('<H', zlib.crc32(body) & 0xFFFF) + body
-
-
-page = 127 + (0x1CA000 - store_physical(3, STORE_ASSET_SIZE)) // 0x1000      # its first page
-fresh(3)
-pool_app(40, [96, page - 11])
-assert run() == 0x10 and not writes and not restores
-fresh(3)
-pool_app(40, [96, page + 1, page - 12])
-pool_app(95, [page - i for i in range(12)], 0x80000000)
-kept = bytes(flash[0x102000:0x182000])
-assert run() == 0 and installed(3) and bytes(flash[0x102000:0x182000]) == kept
-print('PASS app pool: refused for an app with a page in the bank, not for its neighbours nor the store page', flush=True)
 
 # Damaged embedded payload: refused before anything is erased.
 fresh(3)

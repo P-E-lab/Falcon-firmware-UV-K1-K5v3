@@ -87,7 +87,7 @@ Avviare F4HWN, aprire Firmware Slots in UV Studio, eliminare il vecchio slot Fal
 
 Al primo avvio, lasciare che la schermata di installazione “FALCON v5.0.0” e “Powering Up” finisca il suo lavoro fino al riavvio automatico. Non togliere l’alimentazione durante l’installazione; un’installazione interrotta riprende all’avvio successivo, nello stesso slot. Se Falcon mostra “LOADING MODULES / FROM UV STUDIO”, lasciare UV Studio collegato fino al riavvio della radio.
 
-Se la schermata di installazione mostra `S 04 E 10`, l’installazione è stata rifiutata senza cancellare nulla: l’area Falcon contiene app scritte da un altro firmware. Premere PTT per ripristinare il firmware principale.
+Se delle app F4HWN v8 occupano già l’area Falcon, l’installatore le sposta in pagine libere: mantengono numero, ordine e impostazioni. Se la memoria delle app è troppo piena, lo schermo mostra `Apps full` / `Free N pages` (N pagine da liberare) e non viene cancellato nulla: premere PTT per ripristinare il firmware principale, rimuovere delle app in UV Studio e ripetere l’installazione. (Il primo file 5.0.0 mostrava invece `S 04 E 10`: scaricarlo di nuovo.)
 
 Se Falcon mostra “MODULES MISSING / REINSTALL FALCON”, i suoi moduli nella memoria esterna sono stati cancellati o sostituiti: scrivere di nuovo lo stesso BIN.
 

@@ -87,7 +87,7 @@ F4HWN starten, in UV Studio Firmware Slots öffnen, den alten Falcon-Slot lösch
 
 Beim ersten Start den Installationsbildschirm „FALCON v5.0.0“ und „Powering Up“ seine Arbeit bis zum automatischen Neustart beenden lassen. Während der Installation den Strom nicht unterbrechen; eine unterbrochene Installation wird beim nächsten Start im selben Slot fortgesetzt. Zeigt Falcon „LOADING MODULES / FROM UV STUDIO“, UV Studio verbunden lassen, bis das Funkgerät neu startet.
 
-Zeigt der Installationsbildschirm `S 04 E 10`, wurde die Installation abgelehnt, ohne etwas zu löschen: der Falcon-Bereich enthält Apps, die von einer anderen Firmware geschrieben wurden. PTT drücken, um die Hauptfirmware wiederherzustellen.
+Belegen Apps von F4HWN v8 bereits den Falcon-Bereich, verschiebt der Installer sie auf freie Seiten: Nummer, Reihenfolge und Einstellungen bleiben erhalten. Ist der App-Speicher dafür zu voll, zeigt der Bildschirm `Apps full` / `Free N pages` (N Seiten freigeben), und nichts wird gelöscht: PTT drücken, um die Hauptfirmware wiederherzustellen, Apps in UV Studio entfernen und erneut installieren. (Die erste 5.0.0-Datei zeigte stattdessen `S 04 E 10`: bitte neu herunterladen.)
 
 Zeigt Falcon „MODULES MISSING / REINSTALL FALCON“, wurden seine Module im externen Speicher gelöscht oder ersetzt: dieselbe BIN erneut schreiben.
 

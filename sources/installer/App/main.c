@@ -3,7 +3,8 @@
  * Written to a firmware slot (UV Studio "Firmware Slots") or to Main (DFU),
  * it runs once from the internal flash and:
  *   1. finds the firmware slot it was started from;
- *   2. refuses to touch a store bank holding Apps of another firmware;
+ *   2. moves the Apps' pages found in the slot's store bank to free pages of
+ *      the pool (refused, nothing erased, when it is too full for that);
  *   3. writes the Falcon runtime into that slot and the bank of its external
  *      store (store_layout.h), decompressing its embedded payload;
  *   4. verifies everything, then lets multiboot restore the slot into the
@@ -14,7 +15,7 @@
  *
  * A journal in the slot's bank lets a reset during step 3 or 4 resume
  * into the same slot. Configuration, calibration, Main (when installing into
- * a user slot) and the 64 Apps are never touched. */
+ * a user slot) are never touched; Apps keep their number, order and settings. */
 #include <stdint.h>
 #include <string.h>
 
@@ -34,8 +35,9 @@
 
 static volatile uint8_t install_stage;
 static uint8_t install_percent;
+static uint8_t install_missing; /* pool pages to free, with INS_ERR_APPS */
 
-static const char install_chars[] = " !.0123456789ABCDEFLNOPSUceghinoprtuvw";
+static const char install_chars[] = " !.0123456789ABCDEFLNOPSUacefghilnoprstuvw";
 static const uint8_t install_font[][6] = {
     {0, 0, 0, 0, 0, 0},        {0, 0, 94, 0, 0, 0},       {0, 0, 96, 96, 0, 0},
     {62, 65, 65, 65, 65, 62},  {0, 64, 66, 127, 64, 64},  {98, 81, 81, 73, 73, 70},
@@ -45,11 +47,12 @@ static const uint8_t install_font[][6] = {
     {62, 65, 65, 65, 65, 34},  {127, 65, 65, 65, 65, 62}, {127, 73, 73, 73, 73, 65},
     {127, 9, 9, 9, 9, 1},      {127, 64, 64, 64, 64, 64}, {127, 2, 4, 8, 16, 127},
     {62, 65, 65, 65, 65, 62},  {127, 17, 17, 17, 17, 14}, {38, 73, 73, 73, 73, 50},
-    {63, 64, 64, 64, 64, 63},  {60, 66, 66, 66, 36, 0},   {126, 74, 74, 74, 66, 0},
-    {60, 66, 82, 82, 52, 0},   {126, 8, 8, 8, 126, 0},    {0, 0, 66, 126, 66, 0},
+    {63, 64, 64, 64, 64, 63},  {124, 18, 18, 18, 124, 0}, {60, 66, 66, 66, 36, 0},
+    {126, 74, 74, 74, 66, 0},  {126, 10, 10, 10, 2, 0},   {60, 66, 82, 82, 52, 0},
+    {126, 8, 8, 8, 126, 0},    {0, 0, 66, 126, 66, 0},    {126, 64, 64, 64, 64, 0},
     {126, 4, 8, 16, 126, 0},   {60, 66, 66, 66, 60, 0},   {126, 18, 18, 18, 12, 0},
-    {126, 18, 18, 18, 108, 0}, {2, 2, 126, 2, 2, 0},      {62, 64, 64, 64, 62, 0},
-    {14, 48, 64, 48, 14, 0},   {62, 64, 32, 64, 62, 0},
+    {126, 18, 18, 18, 108, 0}, {76, 82, 82, 82, 34, 0},   {2, 2, 126, 2, 2, 0},
+    {62, 64, 64, 64, 62, 0},   {14, 48, 64, 48, 14, 0},   {62, 64, 32, 64, 62, 0},
 };
 
 static const uint8_t *install_glyph(char c)
@@ -114,6 +117,8 @@ static void install_text(const char *s, unsigned y)
     }
 }
 
+#define INS_ERR_APPS 0x10u /* no room in the app pool for the Apps in the bank */
+
 static void install_render(uint8_t error)
 {
     memset(gFrameBuffer, 0, sizeof gFrameBuffer);
@@ -133,7 +138,13 @@ static void install_render(uint8_t error)
                 install_pixel(x, 29 + y);
     }
 
-    if (error) {
+    if (error == INS_ERR_APPS) {
+        char msg[] = "Free    pages";
+        msg[5] = install_missing > 9 ? (char)('0' + install_missing / 10) : ' ';
+        msg[6] = (char)('0' + install_missing % 10);
+        install_text("Apps full", 41);
+        install_text(msg, 51);
+    } else if (error) {
         static const char hex[] = "0123456789ABCDEF";
         char msg[] = "S 00 E 00";
         msg[2] = hex[install_stage >> 4];
@@ -167,7 +178,6 @@ static void progress(uint8_t stage, uint8_t error)
 /* ------------------------------------------------------------------------ */
 /* Installation.                                                            */
 
-#define INS_ERR_APPS 0x10u /* the store bank holds Apps of another firmware */
 #define JOURNAL_SIZE 20u
 
 typedef struct {
@@ -423,31 +433,190 @@ static bool journal_read(uint32_t s, journal_t *j, uint32_t own_crc, uint32_t ow
            j->installer_size == own_size && j->slot == s && journal_crc(j) == j->crc;
 }
 
-/* Protection: never erase a store bank where another firmware put Apps: the
- * fixed 8 KiB slots of F4HWN v7, or pages listed by the map of an app of the
- * v8 pool (apps/app_overlay.h). A Falcon store's own declaration is not one. */
-static bool bank_holds_apps(void)
+/* ------------------------------------------------------------------------ */
+/* The bank is 12 pages of the app pool (apps/app_overlay.h), and a host fills
+ * the pool without knowing Falcon until its first start declares the bank. An
+ * App found there keeps its header page (its number, order and settings) and
+ * gets its other pages elsewhere: they are copied, then its map is rewritten.
+ *
+ * Power cuts: the copies are orphans until the map lists them. The header page
+ * has to be erased for the new map, so its new content waits in a free page,
+ * sealed by a move_t: the next run finds it and writes the header page again. */
+
+#define MOVE_MAGIC  0x31564D46u /* "FMV1" */
+#define MOVE_OFFSET 0xE8u       /* reserved bytes of a header page, erased */
+#define MOVE_SPARE  24u
+_Static_assert(APP_MAP_OFFSET + sizeof(app_map_t) == MOVE_OFFSET, "the seal follows the map");
+
+typedef struct {
+    uint32_t magic;
+    uint32_t home; /* header page this content belongs to  */
+    uint32_t crc;  /* of the page, the seal's bytes erased */
+} move_t;
+
+static uint32_t pool_used[(APP_POOL_PAGES + 31u) / 32u];
+
+static void pool_mark(uint32_t p)
 {
-    const uint32_t bank = STORE_Physical((uint8_t)slot, STORE_ASSET_SIZE);
-    for (uint32_t off = 0; off < STORE_BANK_SIZE; off += 0x2000u) {
-        uint32_t magic;
-        if (INS_Read(bank + off, &magic, sizeof magic) || magic == APP_MAGIC)
-            return true;
+    if (p < APP_POOL_PAGES)
+        pool_used[p / 32u] |= 1u << (p % 32u);
+}
+
+static bool page_in_bank(uint32_t p, uint32_t s)
+{
+    return p < APP_POOL_PAGES &&
+           APP_PAGE_BASE(p) - STORE_Physical((uint8_t)s, STORE_HEADER_OFFSET) < STORE_BANK_SIZE;
+}
+
+/* A free page, not marked, in the order hosts take them; or APP_POOL_PAGES. */
+static uint32_t pool_free(void)
+{
+    for (uint32_t i = 0; i < APP_POOL_PAGES; i++) {
+        const uint32_t p = i < APP_POOL_PAGES - APP_SLOT_COUNT ? APP_SLOT_COUNT + i : APP_POOL_PAGES - 1u - i;
+        if (!(pool_used[p / 32u] & (1u << (p % 32u))))
+            return p;
     }
-    for (uint32_t app = 0; app < APP_SLOT_COUNT; app++) {
-        app_header_t h;
-        app_map_t m;
-        if (INS_Read(APP_SLOT_BASE(app), &h, sizeof h) ||
-            INS_Read(APP_SLOT_BASE(app) + APP_MAP_OFFSET, &m, sizeof m))
-            return true;
-        if (h.magic != APP_MAGIC || h.hdr_version != APP_HDR_VERSION || (h.required_caps & APP_CAP_NATIVE) ||
-            m.count > APP_MAP_MAX || m.crc != (uint16_t)MB_Crc32Bytes(&m.count, 2u + 2u * m.count))
+    return APP_POOL_PAGES;
+}
+
+/* zlib CRC state of a page; `header`: with the seal's bytes read as erased. */
+static bool page_crc(uint32_t from, bool header, uint32_t *crc)
+{
+    uint32_t c = ~0u;
+    for (uint32_t off = 0; off < APP_SECTOR_SIZE; off += sizeof page) {
+        if (INS_Read(from + off, page, sizeof page))
+            return false;
+        if (header && !off)
+            memset(page + MOVE_OFFSET, 0xFF, MOVE_SPARE);
+        c = crc_update(c, page, sizeof page);
+    }
+    *crc = c;
+    return true;
+}
+
+/* Copy a page and check the copy. A header page loses its seal and, with
+ * `map`, takes that map. */
+static bool page_copy(uint32_t from, uint32_t to, bool header, const app_map_t *map, uint32_t *crc)
+{
+    uint32_t c = ~0u;
+    if (INS_Erase(to, APP_SECTOR_SIZE))
+        return false;
+    for (uint32_t off = 0; off < APP_SECTOR_SIZE; off += sizeof page) {
+        if (INS_Read(from + off, page, sizeof page))
+            return false;
+        if (header && !off) {
+            memset(page + MOVE_OFFSET, 0xFF, MOVE_SPARE);
+            if (map)
+                memcpy(page + APP_MAP_OFFSET, map, sizeof *map);
+        }
+        c = crc_update(c, page, sizeof page);
+        if (INS_Write(to + off, page, sizeof page))
+            return false;
+    }
+    return page_crc(to, false, crc) && *crc == c;
+}
+
+/* The pages of the App whose header page is `app`; false when it holds none. */
+static bool app_read(uint32_t app, app_header_t *h, app_map_t *m, uint8_t *error)
+{
+    if (INS_Read(APP_PAGE_BASE(app), h, sizeof *h) || INS_Read(APP_PAGE_BASE(app) + APP_MAP_OFFSET, m, sizeof *m)) {
+        *error = MB_ERR_SPI;
+        return false;
+    }
+    return h->magic == APP_MAGIC && h->hdr_version == APP_HDR_VERSION && m->count <= APP_MAP_MAX &&
+           m->crc == (uint16_t)MB_Crc32Bytes(&m->count, 2u + 2u * m->count);
+}
+
+static uint8_t free_bank(void)
+{
+    app_header_t h;
+    app_map_t m;
+    uint32_t crc, need = 0, room = 0;
+    uint8_t error = MB_OK;
+
+    /* A header page left half written by a power cut. */
+    for (uint32_t p = 0; p < APP_POOL_PAGES; p++) {
+        move_t seal;
+        if (INS_Read(APP_PAGE_BASE(p) + MOVE_OFFSET, &seal, sizeof seal))
+            return MB_ERR_SPI;
+        if (seal.magic != MOVE_MAGIC || seal.home >= APP_SLOT_COUNT || seal.home == p)
             continue;
-        for (uint32_t i = 0; i < m.count; i++)
-            if (m.page[i] < APP_POOL_PAGES && APP_PAGE_BASE(m.page[i]) - bank < STORE_BANK_SIZE)
-                return true;
+        if (!page_crc(APP_PAGE_BASE(p), true, &crc))
+            return MB_ERR_SPI;
+        if (crc == seal.crc && (!page_copy(APP_PAGE_BASE(p), APP_PAGE_BASE(seal.home), true, NULL, &crc) ||
+                                INS_Erase(APP_PAGE_BASE(p), APP_SECTOR_SIZE)))
+            return MB_ERR_SPI;
     }
-    return false;
+
+    /* Pages taken: the Apps' (a Falcon store's declaration is one of them),
+     * the fixed 8 KiB slots of F4HWN v7, the banks of the Falcon slots. */
+    memset(pool_used, 0, sizeof pool_used);
+    for (uint32_t p = 0; p < APP_POOL_LOW_PAGES; p++) {
+        const bool pooled = app_read(p, &h, &m, &error);
+        if (error)
+            return error;
+        if (h.magic != APP_MAGIC)
+            continue;
+        if (h.hdr_version == 1u && !(p & 1u)) {
+            pool_mark(p);
+            pool_mark(p + 1u);
+        } else if (p < APP_SLOT_COUNT) {
+            pool_mark(p);
+            for (uint32_t i = 0; pooled && i < m.count; i++) {
+                pool_mark(m.page[i]);
+                need += !(h.required_caps & APP_CAP_NATIVE) && page_in_bank(m.page[i], slot);
+            }
+        }
+    }
+    if (!need)
+        return MB_OK;
+    for (uint32_t s = 0; s < STORE_SLOTS; s++) {
+        mb_slot_header_t fw;
+        if (s == slot || (MB_SlotInfo((uint8_t)s, &fw) == MB_OK && !memcmp(fw.name, "Falcon", 6)))
+            for (uint32_t p = APP_POOL_LOW_PAGES; p < APP_POOL_PAGES; p++)
+                if (page_in_bank(p, s))
+                    pool_mark(p);
+    }
+    for (uint32_t p = 0; p < APP_POOL_PAGES; p++)
+        room += !(pool_used[p / 32u] & (1u << (p % 32u)));
+    need++; /* where a header page waits */
+    if (need > room) {
+        install_missing = (uint8_t)(need - room);
+        return INS_ERR_APPS;
+    }
+
+    for (uint32_t app = 0; app < APP_SLOT_COUNT; app++) {
+        const uint32_t home = APP_PAGE_BASE(app);
+        bool moved = false;
+        if (!app_read(app, &h, &m, &error)) {
+            if (error)
+                return error;
+            continue;
+        }
+        if (h.required_caps & APP_CAP_NATIVE)
+            continue;
+        for (uint32_t i = 0; i < m.count; i++) {
+            if (!page_in_bank(m.page[i], slot))
+                continue;
+            const uint32_t to = pool_free();
+            if (to >= APP_POOL_PAGES || !page_copy(APP_PAGE_BASE(m.page[i]), APP_PAGE_BASE(to), false, NULL, &crc))
+                return MB_ERR_SPI;
+            pool_mark(to);
+            m.page[i] = (uint16_t)to;
+            moved = true;
+        }
+        if (!moved)
+            continue;
+        m.crc = (uint16_t)MB_Crc32Bytes(&m.count, 2u + 2u * m.count);
+        const uint32_t to = pool_free();
+        if (to >= APP_POOL_PAGES || !page_copy(home, APP_PAGE_BASE(to), true, &m, &crc))
+            return MB_ERR_SPI;
+        const move_t seal = {MOVE_MAGIC, app, crc};
+        if (INS_Write(APP_PAGE_BASE(to) + MOVE_OFFSET, &seal, sizeof seal) ||
+            !page_copy(APP_PAGE_BASE(to), home, true, NULL, &crc) || INS_Erase(APP_PAGE_BASE(to), APP_SECTOR_SIZE))
+            return MB_ERR_SPI;
+    }
+    return MB_OK;
 }
 
 /* Returns only on error (or under emulation); success resets the radio. */
@@ -493,10 +662,11 @@ __attribute__((noinline)) uint8_t INS_Run(void)
     if (slot >= MB_SLOT_COUNT)
         return MB_ERR_SLOT;
 
-    /* 2. Protection of other firmwares' Apps. */
+    /* 2. The Apps leave the bank. */
     progress(4, 0);
-    if (bank_holds_apps())
-        return INS_ERR_APPS;
+    const uint8_t apps = free_bank();
+    if (apps)
+        return apps;
 
     /* 3. Erase the bank, journal, erase the slot, then decompress. */
     const uint32_t bank = STORE_Physical((uint8_t)slot, STORE_HEADER_OFFSET);

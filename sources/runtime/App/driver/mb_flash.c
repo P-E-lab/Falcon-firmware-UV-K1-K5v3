@@ -1181,23 +1181,22 @@ uint8_t MB_AppProgram(uint32_t address, const uint8_t *data, uint32_t length)
 
 #ifdef FALCON_INSTALLER
 /* Temporary installer: polled NOR access limited to the firmware slots and
- * the store banks (see store_layout.h). */
+ * the app pool, which holds the store banks (see store_layout.h). */
 #include "store_layout.h"
 #include "apps/app_overlay.h"
 
 static bool ins_range(uint32_t address, uint32_t length)
 {
     const uint32_t slots_end = MB_SLOT0_EXT_BASE + MB_SLOT_COUNT * MB_SLOT_STRIDE;
-    const uint32_t store_end = STORE_BANK_BASE + STORE_SLOTS * STORE_BANK_SIZE;
+    const uint32_t low_end = APP_POOL_LOW_BASE + APP_POOL_LOW_PAGES * APP_SECTOR_SIZE;
     return (address >= MB_SLOT0_EXT_BASE && address <= slots_end && length <= slots_end - address) ||
-           (address >= STORE_BANK_BASE && address <= store_end && length <= store_end - address);
+           (address >= APP_POOL_LOW_BASE && address <= low_end && length <= low_end - address) ||
+           (address >= APP_POOL_HIGH_BASE && address <= APP_POOL_HIGH_TOP && length <= APP_POOL_HIGH_TOP - address);
 }
 
 uint8_t INS_Read(uint32_t address, void *data, uint32_t length)
 {
-    /* The app headers are only read (installer, bank_holds_apps). */
-    if (!ins_range(address, length) &&
-        (address < APP_POOL_LOW_BASE || address + length > APP_SLOT_BASE(APP_SLOT_COUNT)))
+    if (!ins_range(address, length))
         return MB_ERR_SIZE;
     mb_spi_err = false;
     mb_ext_read(address, data, length);
